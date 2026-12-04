@@ -27,6 +27,24 @@ extern int g_test_rounds;
 
 static uint8_t mKeySet = 0;
 
+static void dump_keyrefresh_registers(pcie_ide_test_group_context_t *group_context, TEST_IDE_TYPE ide_type)
+{
+  TEEIO_PRINT(("Print host registers.\n"));
+  dump_rootport_registers(group_context->common.upper_port.mapped_kcbar_addr,
+                    group_context->rp_stream_index,
+                    group_context->common.upper_port.cfg_space_fd,
+                    group_context->common.upper_port.ide_id,
+                    group_context->common.upper_port.ecap_offset,
+                    ide_type);
+
+  TEEIO_PRINT(("\n"));
+  TEEIO_PRINT(("Print device registers.\n"));
+  dump_dev_registers(group_context->common.lower_port.cfg_space_fd,
+                    group_context->common.lower_port.ide_id,
+                    group_context->common.lower_port.ecap_offset,
+                    ide_type);
+}
+
 bool pcie_ide_keyrefresh_setup_common(void *test_context)
 {
   ide_common_test_case_context_t *case_context = (ide_common_test_case_context_t *)test_context;
@@ -88,20 +106,7 @@ void pcie_ide_keyrefresh_run_common(void *test_context)
   while(true){
     TEEIO_PRINT(("\n"));
     TEEIO_PRINT(("Current KeySet=%d. Check the registers below.\n", mKeySet));
-    TEEIO_PRINT(("Print host registers.\n"));
-    dump_rootport_registers(group_context->common.upper_port.mapped_kcbar_addr,
-                      group_context->rp_stream_index,
-                      group_context->common.upper_port.cfg_space_fd,
-                      group_context->common.upper_port.ide_id,
-                      group_context->common.upper_port.ecap_offset,
-                      ide_type);
-
-    TEEIO_PRINT(("\n"));
-    TEEIO_PRINT(("Print device registers.\n"));
-    dump_dev_registers(group_context->common.lower_port.cfg_space_fd,
-                      group_context->common.lower_port.ide_id,
-                      group_context->common.lower_port.ecap_offset,
-                      ide_type);
+    dump_keyrefresh_registers(group_context, ide_type);
 
     if(g_test_rounds > 0 && g_test_interval > 0) {
       if(rounds >= g_test_rounds) {
@@ -128,6 +133,9 @@ void pcie_ide_keyrefresh_run_common(void *test_context)
                               group_context->common.lower_port.port->port_index,
                               group_context->common.top->type, upper_port, lower_port, ks, false);
       if(!res) {
+        TEEIO_PRINT(("\n"));
+        TEEIO_PRINT(("KeyRefresh to KeySet=%d failed in round %d. Check the registers below.\n", ks, rounds));
+        dump_keyrefresh_registers(group_context, ide_type);
         break;
       } else {
         mKeySet = ks;
