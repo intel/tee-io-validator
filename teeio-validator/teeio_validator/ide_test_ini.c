@@ -24,6 +24,7 @@
       6) LF(\n, 0xA) or CR(\r, 0xD) can be used as line break.
  **/
 
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <fcntl.h>
@@ -1435,6 +1436,62 @@ bool GetHexUint32FromDataFile(
 }
 
 /**
+  Convert a section entry value in decimal or hexadecimal format to uint32_t.
+  A hexadecimal value shall have the "0x" or "0X" prefix, for example 0x10.
+  A decimal value has no prefix, for example 16. A leading zero does not
+  make it octal: 010 is 10.
+
+  @param[in]  Value           Section entry value, as got by GetStringFromDataFile().
+  @param[out] Data            Point to the got uint32_t value.
+
+  @retval true      The value is converted.
+  @retval false     The value is invalid.
+**/
+static bool DecimalOrHexStringToUint32(
+    uint8_t *Value,
+    uint32_t *Data)
+{
+  uint32_t Length;
+  int base;
+  unsigned long result = 0;
+  char *end_ptr = NULL;
+
+  if ((Value == NULL) || (Data == NULL))
+  {
+    return false;
+  }
+
+  Length = (uint32_t)strlen((const char *)Value);
+  if (IsValidHexString(Value, Length))
+  {
+    base = 16;
+  }
+  // IsValidDecimalString() accepts an empty string, so check Length too.
+  else if ((Length > 0) && IsValidDecimalString(Value, Length))
+  {
+    base = 10;
+  }
+  else
+  {
+    return false;
+  }
+
+  errno = 0;
+  result = strtoul((const char *)Value, &end_ptr, base);
+  if ((errno != 0) || (*end_ptr != '\0'))
+  {
+    return false;
+  }
+  if (result > UINT32_MAX)
+  {
+    return false;
+  }
+  *Data = (uint32_t)result;
+
+  return true;
+}
+
+/**
   Get section entry decimal uint32_t array.
   "1,2 ,3,15" => [1,2,3,15]
 
@@ -2367,19 +2424,23 @@ bool ParseTopologySection(void *context, IDE_TEST_CONFIG *test_config, int index
     }
   }
 
-  // stream_id
+  // optional stream_id (decimal or hex), default 0
   sprintf(entry_name, "stream_id");
   data32 = 0;
-  if (!GetDecimalUint32FromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &data32))
+  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value))
   {
-    if(topology->streams_cnt == 0) {
-      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] stream_id is missing.\n", section_name));
+    if (!DecimalOrHexStringToUint32(entry_value, &data32))
+    {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] Invalid stream_id. %s\n", section_name, entry_value));
+      return false;
+    }
+    if (data32 > MAX_STREAM_ID)
+    {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] stream_id(%u) shall be in [0, 255].\n", section_name, data32));
+      return false;
     }
   }
-  if(data32 > MAX_STREAM_ID) {
-    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] stream_id(%d) shall be in [0, 255].\n", section_name, data32));
-  }
-  topology->stream_id = data32;
+  topology->stream_id = (uint8_t)data32;
 
   // optional tdisp_function_id
   sprintf(entry_name, "tdisp_function_id");
