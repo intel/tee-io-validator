@@ -1,10 +1,69 @@
-# Contributing
+# Contributing to TEE-IO Device Validation Utility
 
-### License
+Thank you for your interest in contributing to the TEE-IO Device Validation Utility (TEE-IO Validator).
+This document describes the contribution process, the Developer Certificate of Origin (DCO) that every commit must carry, and the rules for contributions that were created or assisted with AI (artificial intelligence) tools.
 
-<PROJECT NAME> is licensed under the terms in [LICENSE]<link to license file in repo>. By contributing to the project, you agree to the license and copyright terms therein and release your contribution under these terms.
+## License
 
-### Sign your work
+TEE-IO Validator is licensed under the terms in [LICENSE](LICENSE.md). By contributing to the project, you agree to the license and copyright terms therein and release your contribution under these terms.
+
+## Commit guidelines
+
+### Commit scope
+
+Write isolated commits for each component/module.
+
+### Commit messages
+
+When you create a commit, please write a clear and concise commit message that describes the change.
+A good commit message should explain the "what" and "why" of the change, not just the "how".
+This helps other contributors understand the purpose of the change and makes it easier to review and maintain the codebase.
+Use a maximum of 80 characters per line. Use a blank line between the commit message title and the body.
+
+### Commit titles
+
+All commit titles should follow the format (all fields are required):
+
+    <type>(<component/module>): <subject>
+
+    body (required)
+
+Where:
+
+- `<type>` is a noun describing the type of change (e.g., `fix`, `feat`, `docs`, `refactor`, etc.),
+- `<component/module>` is the name of the component / module affected by the change (e.g., `pcie_ide_test_lib/test_case`), `component` is required, `module` is optional.
+  A component is a directory under `teeio-validator/`: a library in `teeio-validator/library/` (e.g., `pcie_ide_lib`, `multi_ide_test_lib`), the `teeio_validator` application or `tools`.
+- `<subject>` is a brief description of the change
+
+For example:
+
+```
+fix(pcie_ide_lib): skip IDE Control Register without Link IDE support
+
+check_stream_id_used_in_rootport() skipped the IDE Control Register
+only inside the Link IDE branch. Without Link IDE support it read the
+Selective IDE Stream Register Blocks 4 bytes too early and missed a
+stream_id used by an enabled Selective IDE Stream. Skip the IDE
+Capability and Control Registers before both branches.
+```
+
+This is a common convention used in many open-source projects and helps maintain a consistent commit history. See [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) for more details and examples.
+
+### Repository-scoped changes
+
+When a change affects the repository as a whole rather than a specific component or module (e.g., changes to CI configuration, build scripts, the `spdm-emu` submodule, documentation at the root level or in `doc/`, or tooling), use `teeio` as the component name. For example:
+
+```
+docs(teeio): add commit message and title conventions
+
+Add sections describing the required commit message format,
+including the conventional commit title structure and the
+mandatory body field. This aligns contribution guidelines with
+the project's existing commit history and the Conventional
+Commits specification.
+```
+
+## Sign your work
 
 Please use the sign-off line at the end of the patch. Your signature certifies that you wrote the patch or otherwise have the right to pass it on as an open-source patch. The rules are pretty simple: if you can certify
 the below (from [developercertificate.org](http://developercertificate.org/)):
@@ -55,3 +114,73 @@ Use your real name (sorry, no pseudonyms or anonymous contributions.)
 
 If you set your `user.name` and `user.email` git configs, you can sign your
 commit automatically with `git commit -s`.
+
+## AI assistance
+
+Contributions may be developed with the help of AI coding assistants. When they
+are, three rules apply. They follow from the fact that the DCO is a
+certification that **only a human** can make. Generative-AI assistance must be
+declared with the name and version of the tool used.
+This mirrors the [Linux kernel policy on AI coding assistants](https://docs.kernel.org/process/coding-assistants.html).
+
+#### 1. Do NOT attribute AI in `Signed-off-by`
+
+An AI tool **must not** be named in a `Signed-off-by` line, and a contributor
+must never sign off on behalf of an AI tool. The `Signed-off-by` line is the DCO
+certification described above: it is a legal statement that a human makes and
+takes responsibility for. A human contributor remains fully responsible for an
+AI-assisted contribution, including:
+
+- reviewing and understanding all AI-generated code;
+- confirming it is correct and complies with the project's license; and
+- certifying the DCO with their own `Signed-off-by` line.
+
+#### 2. Do NOT attribute AI in `Co-authored-by`
+
+An AI tool **must not** be named in a `Co-authored-by` line. That trailer marks
+a co-author of the commit, and authorship of a contribution to this project
+rests with the human contributors who are responsible for it, not with the AI
+tool that assisted them. Record AI involvement with `Assisted-by` instead (see
+below).
+
+#### 3. DO attribute AI in `Assisted-by`
+
+If a commit was generated or assisted by an AI tool, **declare it** with an
+`Assisted-by` trailer that includes the tool's name and the model version.
+Use the format:
+
+```
+Assisted-by: AGENT_NAME:MODEL_VERSION [TOOL1] [TOOL2]
+```
+
+- `AGENT_NAME` — the name of the AI tool or agent.
+- `MODEL_VERSION` — the specific model and version used.
+- `[TOOL1] [TOOL2]` — optional; additional specialized analysis tools.
+  Everyday utilities (git, the compiler, make, editors, etc.) should be omitted.
+
+Example commit trailer block:
+
+```
+Signed-off-by: Jane Developer <jane.developer@example.com>
+Assisted-by: Claude Code:claude-opus-4-8
+```
+
+The `Signed-off-by` line is still required and is still the human contributor's
+own certification; the `Assisted-by` line is added in addition to it, never
+instead of it.
+
+## Code quality checks
+
+Before opening a pull request, ensure that the code builds in both Debug and
+Release configurations the same way as CI does, and that your change adds no
+new compiler warnings:
+
+```sh
+git submodule update --init --recursive
+mkdir -p teeio-validator/build && cd teeio-validator/build
+cmake -DARCH=x64 -DTOOLCHAIN=GCC -DTARGET=Release -DCRYPTO=mbedtls ..
+make -j
+```
+
+Repeat with `-DTARGET=Debug` in a clean build directory. Both builds are
+enforced in CI and a PR that fails either will not be merged.
