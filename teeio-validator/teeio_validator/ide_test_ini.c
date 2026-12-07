@@ -2368,6 +2368,7 @@ bool ParseTopologySection(void *context, IDE_TEST_CONFIG *test_config, int index
 
   // stream_id
   sprintf(entry_name, "stream_id");
+  data32 = 0;
   if (!GetDecimalUint32FromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &data32))
   {
     if(topology->streams_cnt == 0) {
