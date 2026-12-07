@@ -14,6 +14,8 @@ Intel TDX Connect adds “device” to TEE scope. “Device” need to follow st
 
 [FAQ](./doc/faq.md)
 
+[Troubleshooting](./doc/troubleshooting.md)
+
 ### IDE_KM Test
 
 #### Test Case
