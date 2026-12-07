@@ -25,6 +25,8 @@ If you find anything missing or incorrect in the FAQ, feel free to create an iss
 
 - [What I should do if I find test fail?](#what-i-should-do-if-i-find-test-fail)
 
+- [Where can I find solutions to common problems?](#where-can-i-find-solutions-to-common-problems)
+
 - [How I know if the test is pass or fail?](#how-i-know-if-the-test-is-pass-or-fail)
 
 - [Where to check the ouput log?](#where-to-check-the-ouput-log)
@@ -101,6 +103,9 @@ It is similar with Link IDE accroding to 7.9.26.5.3 Selective IDE Stream Status 
 - Check if the devices has enabled DiceTcbInfo. If it does, refer to [How to support DiceTcbInfo extension?](#how-to-support-dicetcbinfo-extension).
 - Set "**debug_level=info**" in ide_test.ini and run **TEE-IO Device Validtion Utility** again. Then check the output log to see what happened.
 - If all above cannot solve the problem, refer to [What should I do if some issue is found?](#what-should-i-do-if-some-issue-is-found). Remeber to provide the **ide_test.ini/command line/logs** to help us to investigate the issue.
+
+### Where can I find solutions to common problems?
+Refer to [troubleshooting](./troubleshooting.md). It lists common error messages with their possible causes and solutions.
 
 ### How I know if the test is pass or fail?
 TEE-IO Device Validation Utility prints out the test result in 2 parts: details and summary. 
