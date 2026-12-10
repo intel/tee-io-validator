@@ -287,5 +287,6 @@ ADD_COMPILE_OPTIONS(-DLIBSPDM_CONFIG="${PROJECT_SOURCE_DIR}/include/spdm_lib_con
 
     ADD_SUBDIRECTORY(teeio_validator)
     ADD_SUBDIRECTORY(tools)
+    ADD_SUBDIRECTORY(samples/lib_sample)
 
 endif()
