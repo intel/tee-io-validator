@@ -421,6 +421,15 @@ struct _ide_run_test_config_item_result_t {
   teeio_test_result_t results[TEEIO_TEST_CONFIG_FUNC_MAX];
 };
 
+// Accumulated duration of a test phase, in microseconds.
+// count is 0 if the phase was not executed.
+typedef struct {
+  uint32_t count;
+  uint64_t total_us;
+  uint64_t min_us;
+  uint64_t max_us;
+} teeio_time_stats_t;
+
 typedef struct _ide_run_test_case_result_t ide_run_test_case_result_t;
 struct _ide_run_test_case_result_t {
   ide_run_test_case_result_t* next;
