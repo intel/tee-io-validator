@@ -231,6 +231,10 @@ libspdm_return_t device_doe_send_message(
 
     check_pcie_advance_error();
 
+    if (LIBSPDM_STATUS_IS_ERROR(status)) {
+        teeio_record_error(TEEIO_STATUS_DOE_ERROR, "DOE mailbox transfer failed (0x%x)", (uint32_t)status);
+    }
+
     return status;
 }
 
@@ -360,6 +364,10 @@ libspdm_return_t device_doe_receive_message(
 
     check_pcie_advance_error();
 
+    if (LIBSPDM_STATUS_IS_ERROR(status)) {
+        teeio_record_error(TEEIO_STATUS_DOE_ERROR, "DOE mailbox transfer failed (0x%x)", (uint32_t)status);
+    }
+
     return status;
 }
 
@@ -440,6 +448,7 @@ bool pcie_doe_init_request(uint8_t doe_discovery_version)
     status =
         pci_doe_discovery (m_pci_doe_context, data_object_protocol, &data_object_protocol_size, doe_discovery_version);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
+        teeio_record_error(TEEIO_STATUS_DOE_ERROR, "DOE discovery failed (0x%x)", (uint32_t)status);
         return false;
     }
 
@@ -459,6 +468,7 @@ bool pcie_doe_init_request(uint8_t doe_discovery_version)
         }
         if(!found) {
             TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "PCI DOE DataObjectType(0x%02x) is not found.\n", m_pci_doe_data_object_type[i]));
+            teeio_record_error(TEEIO_STATUS_DOE_ERROR, "PCI DOE DataObjectType(0x%02x) is not found", m_pci_doe_data_object_type[i]);
             break;
         }
     }
