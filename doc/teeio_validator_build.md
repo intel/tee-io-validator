@@ -70,6 +70,18 @@ Use `spdm_version=1.4` in the `[Main]` section to pin negotiation to SPDM 1.4,
 or leave the default `spdm_version=auto` to advertise all versions supported by
 the bundled libspdm.
 
+For SPDM conformance tests, set `pqc_asym_algo` (for example `ML_DSA_87`) and
+`kem_alg` (for example `ML_KEM_1024`) in `[Main]` to offer one PQC signature
+algorithm and one KEM in addition to the classical algorithms. The default
+`none` retains the existing conformance behavior. The validator stops if the
+libspdm configuration in `teeio-validator/include/spdm_lib_config.h` or the
+crypto backend does not support the selected algorithm; the default
+configuration enables only ML-DSA-87 and ML-KEM-1024. PQC algorithms require
+`spdm_version` set to `auto` or `1.4`. The responder selects the algorithms,
+so offering them does not guarantee their selection. Individual conformance
+cases can force an older SPDM version, so select a case that permits SPDM 1.4
+when testing PQC.
+
 ### Unsupported critical X.509 extensions
 
 Ignoring unsupported critical X.509 extensions is independent of the SPDM

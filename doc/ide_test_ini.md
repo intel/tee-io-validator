@@ -38,6 +38,8 @@ EntryName=EntryValue
 | pcap_enable | 0/1 | 0 | O | enable pcap capture if 1|
 | doe_log|0/1 |0 | O | enable doe log if 1|
 | spdm_version | auto/1.0/1.1/1.2/1.3/1.4 | auto | O | select the SPDM version advertised by the requester|
+| pqc_asym_algo | none/ML_DSA_44/ML_DSA_65/ML_DSA_87/SLH_DSA_SHA2_128S/... | none | O | PQC signature algorithm offered in SPDM conformance tests; must be supported by the build |
+| kem_alg | none/ML_KEM_512/ML_KEM_768/ML_KEM_1024 | none | O | PQC KEM offered in SPDM conformance tests; must be supported by the build |
 
 [Ports]
 |Entry|Value|Default|Mandatory|Comment|

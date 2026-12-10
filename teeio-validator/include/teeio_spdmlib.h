@@ -45,6 +45,22 @@ bool teeio_spdm_apply_version_override(void *spdm_context);
 void teeio_spdm_log_negotiated_version(void *spdm_context);
 
 /**
+ * check that the libspdm configuration and the crypto backend support a PQC algorithm
+ */
+bool teeio_spdm_is_pqc_asym_algo_supported(uint32_t pqc_asym_algo);
+bool teeio_spdm_is_kem_alg_supported(uint32_t kem_alg);
+
+/**
+ * configure the PQC algorithms offered in SPDM conformance tests (0 = not offered)
+ */
+void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg);
+
+/**
+ * apply the configured PQC algorithms to a client context
+ */
+bool teeio_spdm_apply_pqc_algorithms(void *spdm_context);
+
+/**
  * setup spdm connection
 */
 bool spdm_connect (void *spdm_context, uint32_t *session_id);

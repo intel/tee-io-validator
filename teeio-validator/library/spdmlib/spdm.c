@@ -6,10 +6,52 @@
 
 #include "teeio_validator.h"
 #include "teeio_spdmlib.h"
+#include "hal/library/cryptlib.h"
+#include "library/spdm_crypt_lib.h"
 
 void *m_spdm_context;
 void *m_scratch_buffer;
 static uint8_t m_requested_spdm_version;
+static uint32_t m_pqc_asym_algo;
+static uint32_t m_kem_alg;
+
+typedef struct {
+    uint32_t pqc_asym_algo;
+    size_t nid;
+} teeio_spdm_pqc_asym_nid_t;
+
+static const teeio_spdm_pqc_asym_nid_t m_pqc_asym_nids[] = {
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_44,
+     LIBSPDM_CRYPTO_NID_ML_DSA_44},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_65,
+     LIBSPDM_CRYPTO_NID_ML_DSA_65},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_87,
+     LIBSPDM_CRYPTO_NID_ML_DSA_87},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_128S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_128S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_128S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_128S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_128F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_128F},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_128F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_128F},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_192S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_192S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_192S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_192S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_192F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_192F},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_192F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_192F},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_256S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_256S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_256S,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_256S},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_256F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHA2_256F},
+    {SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_256F,
+     LIBSPDM_CRYPTO_NID_SLH_DSA_SHAKE_256F},
+};
 
 bool libspdm_write_output_file(const char *file_name, const void *file_data,
                                size_t file_size);
@@ -109,6 +151,89 @@ void teeio_spdm_log_negotiated_version(void *spdm_context)
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Negotiated SPDM version: %u.%u (0x%02x)\n",
                  negotiated_version >> 4, negotiated_version & 0x0f,
                  negotiated_version));
+}
+
+/* Creating a context proves that the crypto backend implements the algorithm. */
+bool teeio_spdm_is_pqc_asym_algo_supported(uint32_t pqc_asym_algo)
+{
+    void *context = NULL;
+    size_t nid = LIBSPDM_CRYPTO_NID_NULL;
+    size_t index;
+
+    if (libspdm_get_pqc_asym_signature_size(pqc_asym_algo) == 0) {
+        return false;
+    }
+    for (index = 0; index < LIBSPDM_ARRAY_SIZE(m_pqc_asym_nids); index++) {
+        if (m_pqc_asym_nids[index].pqc_asym_algo == pqc_asym_algo) {
+            nid = m_pqc_asym_nids[index].nid;
+        }
+    }
+
+    switch (pqc_asym_algo) {
+    case SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_44:
+    case SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_65:
+    case SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_87:
+#if LIBSPDM_ML_DSA_SUPPORT
+        context = libspdm_mldsa_new(nid);
+#endif
+        break;
+    default:
+#if LIBSPDM_SLH_DSA_SUPPORT
+        context = libspdm_slhdsa_new(nid);
+#endif
+        break;
+    }
+    if (context == NULL) {
+        return false;
+    }
+    libspdm_pqc_asym_free(pqc_asym_algo, context);
+    return true;
+}
+
+bool teeio_spdm_is_kem_alg_supported(uint32_t kem_alg)
+{
+    void *context;
+
+    if (libspdm_get_kem_encap_key_size(kem_alg) == 0) {
+        return false;
+    }
+    context = libspdm_kem_new(SPDM_MESSAGE_VERSION_14 << SPDM_VERSION_NUMBER_SHIFT_BIT,
+                              kem_alg, true);
+    if (context == NULL) {
+        return false;
+    }
+    libspdm_kem_free(kem_alg, context);
+    return true;
+}
+
+void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg)
+{
+    m_pqc_asym_algo = pqc_asym_algo;
+    m_kem_alg = kem_alg;
+}
+
+bool teeio_spdm_apply_pqc_algorithms(void *spdm_context)
+{
+    libspdm_data_parameter_t parameter;
+
+    if (m_pqc_asym_algo == 0 && m_kem_alg == 0) {
+        return true;
+    }
+
+    libspdm_zero_mem(&parameter, sizeof(parameter));
+    parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
+    if (LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_PQC_ASYM_ALGO,
+                                                 &parameter, &m_pqc_asym_algo,
+                                                 sizeof(m_pqc_asym_algo))) ||
+        LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_KEM_ALG,
+                                                 &parameter, &m_kem_alg, sizeof(m_kem_alg)))) {
+        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to request the PQC algorithms\n"));
+        return false;
+    }
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO,
+                 "Requested PQC algorithms: pqc_asym_algo=0x%08x, kem_alg=0x%08x\n",
+                 m_pqc_asym_algo, m_kem_alg));
+    return true;
 }
 
 void *spdm_client_init(void)

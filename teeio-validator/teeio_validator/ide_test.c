@@ -16,6 +16,7 @@
 #include "tdisp_test_lib.h"
 #include "spdm_test_lib.h"
 #include "multi_ide_test_lib.h"
+#include "teeio_spdmlib.h"
 
 const char *m_ide_test_topology_name[] = {
   "SelectiveIDE",
@@ -699,6 +700,16 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   if(!do_run_test_config_enable(run_test_config, top_type, test_category)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "run_test_config_enable failed. %s skipped.\n", test_case->name));
     return true;
+  }
+
+  if(test_category == TEEIO_TEST_CATEGORY_SPDM &&
+     (!teeio_spdm_apply_version_override(m_spdm_test_context.spdm_context) ||
+      !teeio_spdm_apply_pqc_algorithms(m_spdm_test_context.spdm_context))) {
+    teeio_record_assertion_result(test_case->class_id, test_case->case_id, 0,
+                                  IDE_COMMON_TEST_CASE_ASSERTION_TYPE_TEST,
+                                  TEEIO_TEST_RESULT_FAILED,
+                                  "Failed to apply SPDM requester profile");
+    goto TestCaseDone;
   }
 
   if(test_case->setup_func != NULL) {
