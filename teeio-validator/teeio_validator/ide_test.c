@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <ctype.h>
+#include <inttypes.h>
 #include "helperlib.h"
 #include "ide_test.h"
 #include "pcie_ide_test_lib.h"
@@ -42,6 +43,40 @@ const char* m_config_item_operation_str[] = {
 ide_run_test_config_result_t* g_current_config_result = NULL;
 ide_run_test_group_result_t* g_current_group_result = NULL;
 ide_run_test_case_result_t* g_current_case_result = NULL;
+
+#define DURATION_STR_LENGTH 128
+
+// Format an accumulated duration in milliseconds with 3 decimals.
+// "n/a" means the phase was not executed.
+static const char* format_duration(const teeio_time_stats_t *stats, char *buffer, size_t size)
+{
+  if(stats->count == 0) {
+    snprintf(buffer, size, "n/a");
+  } else if(stats->count == 1) {
+    snprintf(buffer, size, "%" PRIu64 ".%03" PRIu64 " ms",
+             stats->total_us / 1000, stats->total_us % 1000);
+  } else {
+    snprintf(buffer, size, "%" PRIu64 ".%03" PRIu64 " ms (runs: %" PRIu32
+             ", min: %" PRIu64 ".%03" PRIu64 " ms, max: %" PRIu64 ".%03" PRIu64 " ms)",
+             stats->total_us / 1000, stats->total_us % 1000, stats->count,
+             stats->min_us / 1000, stats->min_us % 1000,
+             stats->max_us / 1000, stats->max_us % 1000);
+  }
+
+  return buffer;
+}
+
+static void record_duration(teeio_time_stats_t *stats, uint64_t elapsed_us, const char *name, const char *phase)
+{
+  teeio_time_stats_add(stats, elapsed_us);
+  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "%s %s took %" PRIu64 ".%03" PRIu64 " ms\n",
+               name, phase, elapsed_us / 1000, elapsed_us % 1000));
+}
+
+static teeio_time_stats_t* current_case_phase_time(teeio_test_case_phase_t phase)
+{
+  return g_current_case_result ? &g_current_case_result->phase_time[phase] : NULL;
+}
 
 extern const char *TEEIO_TEST_CATEGORY_NAMES[];
 teeio_test_funcs_t m_teeio_test_funcs[TEEIO_TEST_CATEGORY_MAX] = {
@@ -702,7 +737,11 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
   if(test_case->setup_func != NULL) {
-    if(!test_case->setup_func(context)) {
+    uint64_t setup_start_us = teeio_get_timestamp_us();
+    bool setup_result = test_case->setup_func(context);
+    record_duration(current_case_phase_time(TEEIO_TEST_CASE_PHASE_SETUP),
+                    teeio_get_elapsed_us(setup_start_us), test_case->name, "setup");
+    if(!setup_result) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s setup failed. So skipped.\n", test_case->name));
       case_context->action = IDE_COMMON_TEST_ACTION_SKIP;
       goto TestCaseDone;
@@ -718,7 +757,10 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
   if(test_case->run_func != NULL) {
+    uint64_t run_start_us = teeio_get_timestamp_us();
     test_case->run_func(context);
+    record_duration(current_case_phase_time(TEEIO_TEST_CASE_PHASE_RUN),
+                    teeio_get_elapsed_us(run_start_us), test_case->name, "run");
   }
 
   if(test_case->config_check_required) {
@@ -729,7 +771,10 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
 TestCaseDone:
 
   if(test_case->teardown_func != NULL) {
+    uint64_t teardown_start_us = teeio_get_timestamp_us();
     test_case->teardown_func(context);
+    record_duration(current_case_phase_time(TEEIO_TEST_CASE_PHASE_TEARDOWN),
+                    teeio_get_elapsed_us(teardown_start_us), test_case->name, "teardown");
   }
 
   do_run_test_config_disable(run_test_config, top_type, test_category);
@@ -759,12 +804,21 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run TestGroup (%s %s %s)\n", run_test_group->name, run_test_config->name, run_test_group->test_case->class));
 
+  char setup_time_str[DURATION_STR_LENGTH];
+  char run_time_str[DURATION_STR_LENGTH];
+  char teardown_time_str[DURATION_STR_LENGTH];
+  char total_time_str[DURATION_STR_LENGTH];
+  uint64_t group_start_us = teeio_get_timestamp_us();
+  uint64_t start_us;
+
   // call run_test_group's setup function
-  bool group_setup_result = true;
   TEEIO_ASSERT(run_test_group->setup_func);
-  if(!run_test_group->setup_func(group_context)) {
+  start_us = teeio_get_timestamp_us();
+  bool group_setup_result = run_test_group->setup_func(group_context);
+  record_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_SETUP],
+                  teeio_get_elapsed_us(start_us), run_test_group->name, "TestGroup setup");
+  if(!group_setup_result) {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s failed at test_group->setup().\n", run_test_config->name));
-    group_setup_result = false;
   }
 
   ide_run_test_case_t *test_case = run_test_group->test_case;
@@ -775,7 +829,18 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
 
     // run the test_case
     if(group_setup_result) {
+      start_us = teeio_get_timestamp_us();
       do_run_test_case(test_case, run_test_config, test_category, top_type);
+      teeio_time_stats_add(current_case_phase_time(TEEIO_TEST_CASE_PHASE_TOTAL),
+                           teeio_get_elapsed_us(start_us));
+
+      teeio_time_stats_t *phase_time = g_current_case_result->phase_time;
+      TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s duration - setup: %s, run: %s, teardown: %s, total: %s\n",
+                   test_case->name,
+                   format_duration(&phase_time[TEEIO_TEST_CASE_PHASE_SETUP], setup_time_str, sizeof(setup_time_str)),
+                   format_duration(&phase_time[TEEIO_TEST_CASE_PHASE_RUN], run_time_str, sizeof(run_time_str)),
+                   format_duration(&phase_time[TEEIO_TEST_CASE_PHASE_TEARDOWN], teardown_time_str, sizeof(teardown_time_str)),
+                   format_duration(&phase_time[TEEIO_TEST_CASE_PHASE_TOTAL], total_time_str, sizeof(total_time_str))));
     }
 
     // next case
@@ -785,8 +850,18 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
 
   // call run_test_group's teardown function
   if(group_setup_result) {
+    start_us = teeio_get_timestamp_us();
     run_test_group->teardown_func(group_context);
+    record_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_TEARDOWN],
+                    teeio_get_elapsed_us(start_us), run_test_group->name, "TestGroup teardown");
   }
+
+  teeio_time_stats_add(&group_result->total_time, teeio_get_elapsed_us(group_start_us));
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "TestGroup (%s %s %s) duration - setup: %s, teardown: %s, total: %s\n",
+               run_test_group->name, run_test_config->name, run_test_group->test_case->class,
+               format_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_SETUP], setup_time_str, sizeof(setup_time_str)),
+               format_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_TEARDOWN], teardown_time_str, sizeof(teardown_time_str)),
+               format_duration(&group_result->total_time, total_time_str, sizeof(total_time_str))));
 
   // config_context is reused between different run_group_test
   // So its group_context must be cleared here.
@@ -862,6 +937,8 @@ bool do_run_test_suite(ide_run_test_suite_t *run_test_suite)
 
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run %s\n", run_test_suite->name));
 
+    uint64_t suite_start_us = teeio_get_timestamp_us();
+
     while(run_test_config != NULL) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run Configuration_%d\n", run_test_config->config_id));
       g_current_config_result = alloc_run_test_config_result(run_test_suite, run_test_config);
@@ -881,6 +958,11 @@ bool do_run_test_suite(ide_run_test_suite_t *run_test_suite)
       run_test_config = run_test_config->next;
       g_current_config_result = NULL;
     }
+
+    char total_time_str[DURATION_STR_LENGTH];
+    teeio_time_stats_add(&suite_context->total_time, teeio_get_elapsed_us(suite_start_us));
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s duration - total: %s\n", run_test_suite->name,
+                 format_duration(&suite_context->total_time, total_time_str, sizeof(total_time_str))));
 
     TEEIO_PRINT(("\n"));
 
@@ -978,16 +1060,21 @@ bool print_test_results(ide_run_test_suite_t *run_test_suite, bool detail)
   teeio_test_result_t test_result = TEEIO_TEST_RESULT_NOT_TESTED;
   ide_common_test_suite_context_t *suite_context = NULL;
   ide_run_test_config_result_t* run_test_config_result = NULL;
+  char setup_time_str[DURATION_STR_LENGTH];
+  char run_time_str[DURATION_STR_LENGTH];
+  char teardown_time_str[DURATION_STR_LENGTH];
+  char total_time_str[DURATION_STR_LENGTH];
 
   while(test_suite) {
     suite_context = (ide_common_test_suite_context_t *)test_suite->test_context;
     TEEIO_ASSERT(suite_context->signature == SUITE_CONTEXT_SIGNATURE);
 
     test_suite_cases_statics(test_suite, &passed, &failed);
+    format_duration(&suite_context->total_time, total_time_str, sizeof(total_time_str));
     if(detail) {
-      TEEIO_PRINT((" %s (%s)\n", test_suite->name, TEEIO_TEST_CATEGORY_NAMES[suite_context->test_category]));
+      TEEIO_PRINT((" %s (%s) [total: %s]\n", test_suite->name, TEEIO_TEST_CATEGORY_NAMES[suite_context->test_category], total_time_str));
     } else {
-      TEEIO_PRINT((" %s (%s) - pass: %d, fail: %d\n", test_suite->name, TEEIO_TEST_CATEGORY_NAMES[suite_context->test_category], passed, failed));
+      TEEIO_PRINT((" %s (%s) - pass: %d, fail: %d [total: %s]\n", test_suite->name, TEEIO_TEST_CATEGORY_NAMES[suite_context->test_category], passed, failed, total_time_str));
     }
 
     run_test_config_result = suite_context->result;
@@ -1001,15 +1088,20 @@ bool print_test_results(ide_run_test_suite_t *run_test_suite, bool detail)
         ide_run_test_case_result_t *case_result = group_result->case_result;
         const char* case_class = case_result->class;
 
+        format_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_SETUP], setup_time_str, sizeof(setup_time_str));
+        format_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_TEARDOWN], teardown_time_str, sizeof(teardown_time_str));
+        format_duration(&group_result->total_time, total_time_str, sizeof(total_time_str));
         if(detail) {
-          TEEIO_PRINT(("     TestGroup (%s) - setup %s %s\n", 
+          TEEIO_PRINT(("     TestGroup (%s) - setup %s %s [setup: %s]\n", 
                       case_class,
                       m_test_case_result_str[group_result->func_results[TEEIO_TEST_GROUP_FUNC_SETUP].result],
-                      group_result->func_results[TEEIO_TEST_GROUP_FUNC_SETUP].extra_data));
+                      group_result->func_results[TEEIO_TEST_GROUP_FUNC_SETUP].extra_data,
+                      setup_time_str));
         } else {
-          TEEIO_PRINT(("     TestGroup (%s) - pass: %d, fail: %d\n",
+          TEEIO_PRINT(("     TestGroup (%s) - pass: %d, fail: %d [setup: %s, teardown: %s, total: %s]\n",
                       case_class,
-                      group_result->total_passed, group_result->total_failed));
+                      group_result->total_passed, group_result->total_failed,
+                      setup_time_str, teardown_time_str, total_time_str));
         }
 
         while(case_result) {
@@ -1021,19 +1113,30 @@ bool print_test_results(ide_run_test_suite_t *run_test_suite, bool detail)
             test_result = TEEIO_TEST_RESULT_FAILED;
           }
 
+          format_duration(&case_result->phase_time[TEEIO_TEST_CASE_PHASE_SETUP], setup_time_str, sizeof(setup_time_str));
+          format_duration(&case_result->phase_time[TEEIO_TEST_CASE_PHASE_RUN], run_time_str, sizeof(run_time_str));
+          format_duration(&case_result->phase_time[TEEIO_TEST_CASE_PHASE_TEARDOWN], teardown_time_str, sizeof(teardown_time_str));
+          format_duration(&case_result->phase_time[TEEIO_TEST_CASE_PHASE_TOTAL], total_time_str, sizeof(total_time_str));
           if(detail) {
-            TEEIO_PRINT(("       TestCase %s: %s\n", case_result->name, m_test_case_result_str[test_result]));
+            TEEIO_PRINT(("       TestCase %s: %s [setup: %s, run: %s, teardown: %s, total: %s]\n",
+                        case_result->name, m_test_case_result_str[test_result],
+                        setup_time_str, run_time_str, teardown_time_str, total_time_str));
             print_test_case_assertion_result(case_result->assertion_result);
             TEEIO_PRINT(("\n"));
           } else {
-            TEEIO_PRINT(("       TestCase %s: %s (pass: %d, fail: %d)\n", case_result->name, m_test_case_result_str[test_result], case_result->total_passed, case_result->total_failed));
+            TEEIO_PRINT(("       TestCase %s: %s (pass: %d, fail: %d) [setup: %s, run: %s, teardown: %s, total: %s]\n",
+                        case_result->name, m_test_case_result_str[test_result], case_result->total_passed, case_result->total_failed,
+                        setup_time_str, run_time_str, teardown_time_str, total_time_str));
           }
           case_result = case_result->next;
         }
   
         if(detail) {
-          TEEIO_PRINT(("     TestGroup (%s) - teardown %s\n",
-                    case_class, m_test_case_result_str[group_result->func_results[TEEIO_TEST_GROUP_FUNC_TEARDOWN].result]));
+          format_duration(&group_result->func_time[TEEIO_TEST_GROUP_FUNC_TEARDOWN], teardown_time_str, sizeof(teardown_time_str));
+          format_duration(&group_result->total_time, total_time_str, sizeof(total_time_str));
+          TEEIO_PRINT(("     TestGroup (%s) - teardown %s [teardown: %s, total: %s]\n",
+                    case_class, m_test_case_result_str[group_result->func_results[TEEIO_TEST_GROUP_FUNC_TEARDOWN].result],
+                    teardown_time_str, total_time_str));
         }
 
         group_result = group_result->next;
