@@ -23,6 +23,8 @@ extern TEEIO_DEBUG_LEVEL g_debug_level;
 #endif
 
 void debug_lib_assert(const char* which_assert, const char *file_name, int line_number, const char *description);
+bool teeio_output_dropped(void);
+bool teeio_output_redirected(int level, const char *message);
 
 void libspdm_debug_assert(const char *file_name, size_t line_number,
                           const char *description)
@@ -36,7 +38,7 @@ void libspdm_debug_print(size_t error_level, const char *format, ...)
         return;
     }
 
-    if ((error_level & LIBSPDM_DEBUG_LEVEL_CONFIG) == 0) {
+    if ((error_level & LIBSPDM_DEBUG_LEVEL_CONFIG) == 0 || teeio_output_dropped()) {
         return;
     }
 
@@ -52,6 +54,10 @@ void libspdm_debug_print(size_t error_level, const char *format, ...)
     vsnprintf(buffer, sizeof(buffer), format, marker);
 
     va_end(marker);
+
+    if (teeio_output_redirected(TEEIO_LOG_LEVEL_SPDM, buffer)) {
+        return;
+    }
 
     printf("%s", buffer);
 
