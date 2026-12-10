@@ -212,6 +212,11 @@ void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg)
     m_kem_alg = kem_alg;
 }
 
+bool teeio_spdm_pqc_algorithms_requested(void)
+{
+    return m_pqc_asym_algo != 0 || m_kem_alg != 0;
+}
+
 bool teeio_spdm_apply_pqc_algorithms(void *spdm_context)
 {
     libspdm_data_parameter_t parameter;

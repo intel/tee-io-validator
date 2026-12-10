@@ -161,6 +161,8 @@ libspdm_return_t device_doe_send_message(
         return LIBSPDM_STATUS_INVALID_PARAMETER;
     }
 
+    teeio_spdm_chunk_cap_on_send(spdm_context, request_size, request);
+
     TEEIO_ASSERT((request_size & 3) == 0);
     data_object_count = (uint32_t)(request_size / sizeof(uint32_t));
     data_object_buffer = (uint32_t *)(uintptr_t)request; // cast discards ‘const’ qualifier from pointer target type

@@ -82,6 +82,13 @@ so offering them does not guarantee their selection. Individual conformance
 cases can force an older SPDM version, so select a case that permits SPDM 1.4
 when testing PQC.
 
+PQC signatures and keys are larger than the DataTransferSize of a typical
+responder, so the requester must support chunking. When PQC algorithms are
+configured, the validator adds CHUNK_CAP to the requester capabilities in the
+`ChallengeAuth`, `Measurements`, `KeyExchangeRsp`, `FinishRsp`, `HeartbeatAck`,
+`KeyUpdateAck` and `EndSessionAck` groups. The other groups keep the capabilities
+set by the conformance tests.
+
 ### Unsupported critical X.509 extensions
 
 Ignoring unsupported critical X.509 extensions is independent of the SPDM

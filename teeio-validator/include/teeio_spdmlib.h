@@ -61,6 +61,24 @@ void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg);
 bool teeio_spdm_apply_pqc_algorithms(void *spdm_context);
 
 /**
+ * check if PQC algorithms are configured
+ */
+bool teeio_spdm_pqc_algorithms_requested(void);
+
+/**
+ * add CHUNK_CAP to the requester capability flags set by the SPDM conformance
+ * tests. It has an effect only if PQC algorithms are configured.
+ */
+void teeio_spdm_set_chunk_cap(bool enable);
+
+/**
+ * called before an SPDM message is sent. It adds CHUNK_CAP when GET_VERSION is sent
+ * and teeio_spdm_set_chunk_cap(true) is active.
+ */
+void teeio_spdm_chunk_cap_on_send(void *spdm_context, size_t doe_message_size,
+                                  const void *doe_message);
+
+/**
  * setup spdm connection
 */
 bool spdm_connect (void *spdm_context, uint32_t *session_id);

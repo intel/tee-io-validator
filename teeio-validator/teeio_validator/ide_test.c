@@ -670,6 +670,24 @@ static bool do_run_test_config_check(ide_run_test_config_t *run_test_config, IDE
   return ret;
 }
 
+// The SPDM groups whose messages carry PQC signatures or keys, which exceed the DataTransferSize
+// of the responder, so the requester needs CHUNK_CAP.
+static bool spdm_case_needs_chunk_cap(int case_class)
+{
+  switch(case_class) {
+    case SPDM_TEST_CASE_CHALLENGE_AUTH:
+    case SPDM_TEST_CASE_MEASUREMENTS:
+    case SPDM_TEST_CASE_KEY_EXCHANGE_RSP:
+    case SPDM_TEST_CASE_FINISH_RSP:
+    case SPDM_TEST_CASE_HEARTBEAT_ACK:
+    case SPDM_TEST_CASE_KEY_UPDATE_ACK:
+    case SPDM_TEST_CASE_END_SESSION_ACK:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run_test_config, TEEIO_TEST_CATEGORY test_category, IDE_TEST_TOPOLOGY_TYPE top_type)
 {
   ide_common_test_case_context_t *case_context = (ide_common_test_case_context_t *)test_case->test_context;
@@ -713,6 +731,9 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
   if(test_case->setup_func != NULL) {
+    if(test_category == TEEIO_TEST_CATEGORY_SPDM) {
+      teeio_spdm_set_chunk_cap(spdm_case_needs_chunk_cap(test_case->class_id));
+    }
     if(!test_case->setup_func(context)) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s setup failed. So skipped.\n", test_case->name));
       case_context->action = IDE_COMMON_TEST_ACTION_SKIP;
@@ -738,6 +759,10 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
 TestCaseDone:
+
+  if(test_category == TEEIO_TEST_CATEGORY_SPDM) {
+    teeio_spdm_set_chunk_cap(false);
+  }
 
   if(test_case->teardown_func != NULL) {
     test_case->teardown_func(context);
