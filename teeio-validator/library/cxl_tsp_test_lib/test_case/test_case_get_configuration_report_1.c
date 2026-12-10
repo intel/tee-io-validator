@@ -144,6 +144,7 @@ bool cxl_tsp_test_get_configuration_report_setup(void *test_context)
   status = cxl_tsp_get_version(spdm_doe->doe_context, spdm_doe->spdm_context, &spdm_doe->session_id);
   if(LIBSPDM_STATUS_IS_ERROR(status)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s: cxl_tsp_get_version failed with  status=0x%x\n", __func__, status));
+    teeio_record_error(TEEIO_STATUS_CXL_TSP_ERROR, "%s: cxl_tsp_get_version failed with  status=0x%x", __func__, status);
     return false;
   }
 
@@ -151,6 +152,7 @@ bool cxl_tsp_test_get_configuration_report_setup(void *test_context)
   status = cxl_tsp_get_capabilities(spdm_doe->doe_context, spdm_doe->spdm_context, &spdm_doe->session_id, &m_device_capabilities);
   if(LIBSPDM_STATUS_IS_ERROR(status)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s: cxl_tsp_get_capabilities failed with  status=0x%x\n", __func__, status));
+    teeio_record_error(TEEIO_STATUS_CXL_TSP_ERROR, "%s: cxl_tsp_get_capabilities failed with  status=0x%x", __func__, status);
     return false;
   }
 
