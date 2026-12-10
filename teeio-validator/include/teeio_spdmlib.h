@@ -169,4 +169,11 @@ void spdm_device_release_receiver_buffer (
 #define LIBSPDM_MAX_SPDM_MSG_SIZE 0x1900
 #endif
 
+/* Largest receiver buffer registered with libspdm. The shared DOE buffer is
+ * sized from it. The SPDM conformance tests do not request CHUNK_CAP, so the
+ * responder requires DataTransferSize to equal MaxSPDMmsgSize. It also covers
+ * the largest PQC messages without chunking. */
+#define LIBSPDM_MAX_RECEIVER_BUFFER_SIZE \
+    (LIBSPDM_MAX_SPDM_MSG_SIZE + LIBSPDM_TRANSPORT_ADDITIONAL_SIZE)
+
 #endif
