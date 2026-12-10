@@ -56,6 +56,7 @@ bool scan_rp_switch_internal_port_at_bus(IDE_PORT* port, uint16_t segment, uint8
   data32.raw = device_pci_read_32(0x0c, fd);
   if((data32.byte2 & PCI_HEADER_LAYOUT_MASK) != PCI_HEADER_TYPE1) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "rootport/switch_internal_port(%s) HEADER_TYPE is not 1. (%x)\n", port->bdf, data32.byte2));
+    teeio_record_error(TEEIO_STATUS_DEVICE_NOT_FOUND, "%s is not a root port or switch port (header type %x)", port->bdf, data32.byte2);
     goto ScanSwitchInternalPortDone;
   }
 
@@ -63,6 +64,7 @@ bool scan_rp_switch_internal_port_at_bus(IDE_PORT* port, uint16_t segment, uint8
   data32.raw = device_pci_read_32(0x08, fd);
   if(data32.byte3 != 0x06 && data32.byte2 != 0x04) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "rootport/switch_internal_port class/subclass is not 0x0604. (%02x, %02x)\n", port->bdf, data32.byte3, data32.byte2));
+    teeio_record_error(TEEIO_STATUS_DEVICE_NOT_FOUND, "%s is not a PCI bridge (class %02x%02x)", port->bdf, data32.byte3, data32.byte2);
     goto ScanSwitchInternalPortDone;
   }
 
@@ -73,6 +75,7 @@ bool scan_rp_switch_internal_port_at_bus(IDE_PORT* port, uint16_t segment, uint8
   data32.raw = device_pci_read_32(0x18, fd);
   if(data32.byte0 != port->bus) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "rootport/switch_internal_port(%s) PrimaryBusNumber is not correct. (%02x, %02x)\n", port->bdf, data32.byte0, port->bus));
+    teeio_record_error(TEEIO_STATUS_DEVICE_NOT_FOUND, "%s has an unexpected primary bus number %02x", port->bdf, data32.byte0);
     goto ScanSwitchInternalPortDone;
   }
 
@@ -131,6 +134,7 @@ bool scan_endpoint_at_bus(uint16_t segment, uint8_t bus, IDE_PORT* port)
   data32.raw = device_pci_read_32(0x0c, fd);
   if((data32.byte2 & PCI_HEADER_LAYOUT_MASK) != PCI_HEADER_TYPE0) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "endpoint(%s) HEADER_TYPE is not 0. (%x)\n", port->bdf, data32.byte2));
+    teeio_record_error(TEEIO_STATUS_DEVICE_NOT_FOUND, "%s is not an endpoint (header type %x)", port->bdf, data32.byte2);
     goto ScanEndpointDone;
   }
 

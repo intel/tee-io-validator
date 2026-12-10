@@ -242,11 +242,13 @@ uint8_t* map_kcbar_addr(uint64_t addr, int* mapped_fd)
     int mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
     if(mem_fd == -1) {
         TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "Failed to open /dev/mem\n"));
+        teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "Failed to open /dev/mem");
         return NULL;
     }
     void *mem_ptr = mmap(NULL, map_len, PROT_READ | PROT_WRITE, MAP_SHARED, mem_fd, map_offset);
     if (mem_ptr == MAP_FAILED) {
         TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "Failed to mmap kcbar\n"));
+        teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "Failed to mmap kcbar 0x%" PRIx64, addr);
         close(mem_fd);
         return NULL;
     }
@@ -322,6 +324,7 @@ bool map_keyp_kcbar(IDE_PORT *port, INTEL_KEYP_PROTOCOL_TYPE keyp_protocol, uint
   if (fd == -1)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Error opening KEYP. (%s)\n", keyp_table));
+    teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "Failed to open the ACPI KEYP table %s", keyp_table);
     return false;
   }
 
