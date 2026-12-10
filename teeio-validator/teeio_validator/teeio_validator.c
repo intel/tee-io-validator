@@ -12,31 +12,17 @@
 #include "command.h"
 #include "teeio_spdmlib.h"
 
-char g_bdf[] = {'2','a',':','0','0','.','0','\0'};
-char g_rp_bdf[] = {'2','9',':','0','2','.','0','\0'};
-bool g_skip_tdisp = false;
-uint8_t g_stream_id = 0;
-bool g_pci_log = false;
-bool g_ide_key_refresh = false;
-TEST_IDE_TYPE g_test_ide_type = TEST_IDE_TYPE_SEL_IDE;
-TEEIO_TEST_CATEGORY g_test_category = TEEIO_TEST_CATEGORY_MAX;
+extern TEEIO_TEST_CATEGORY g_test_category;
+extern int g_top_id;
+extern int g_config_id;
+extern char g_test_case[MAX_CASE_NAME_LENGTH];
+extern bool g_run_test_suite;
+extern bool g_pci_log;
+extern TEEIO_DEBUG_LEVEL g_debug_level;
+extern bool g_libspdm_log;
+extern bool g_doe_log;
+
 IDE_TEST_CONFIG ide_test_config = {0};
-int g_top_id = -1;
-int g_config_id = -1;
-char g_test_case[MAX_CASE_NAME_LENGTH] = {0};
-bool g_run_test_suite = true;
-bool g_teeio_fixed_key = false;
-pci_tdisp_interface_id_t g_tdisp_interface_id = {0};
-int g_test_interval = 0;
-int g_test_rounds = 0;
-
-TEEIO_DEBUG_LEVEL g_debug_level = TEEIO_DEBUG_WARN;
-bool g_libspdm_log = false;
-bool g_doe_log = false;
-uint16_t g_scan_segment = INVALID_SCAN_SEGMENT;
-uint8_t g_scan_bus = INVALID_SCAN_BUS;
-
-FILE* m_logfile = NULL;
 
 bool log_file_init(const char* filepath);
 bool pcap_file_init(const char* filepath, uint32_t transport_layer);
@@ -53,19 +39,7 @@ void print_usage();
 bool run(IDE_TEST_CONFIG *test_config);
 bool update_test_config_with_given_top_config_id(IDE_TEST_CONFIG *test_config, int top_id, int config_id, const char* test_case, TEEIO_TEST_CATEGORY test_category);
 bool is_valid_test_case(const char* test_case_name, TEEIO_TEST_CATEGORY test_category);
-
-static TEEIO_TEST_CATEGORY get_test_category_from_configuration(IDE_TEST_CONFIG* test_config, int config_id)
-{
-  TEEIO_ASSERT (test_config != NULL);
-
-  for (int i = 0; i < test_config->configurations.cnt; i++) {
-      if (test_config->configurations.configurations[i].id == config_id) {
-          return test_config->configurations.configurations[i].test_category;
-      }
-  }
-
-  return TEEIO_TEST_CATEGORY_MAX;
-}
+TEEIO_TEST_CATEGORY get_test_category_from_configuration(IDE_TEST_CONFIG* test_config, int config_id);
 
 int main(int argc, char *argv[])
 {

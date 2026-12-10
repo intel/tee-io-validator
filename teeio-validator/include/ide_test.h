@@ -20,6 +20,7 @@
 
 #define NOT_IMPLEMENTED(msg) \
   TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Not implemented - %s\n", msg)); \
+  teeio_record_error(TEEIO_STATUS_NOT_SUPPORTED, "Not implemented - %s", msg); \
   TEEIO_ASSERT(false)
 
 #define MAX_SUPPORTED_PORTS_NUM     TEEIO_MAX_SUPPORTED_PORTS_NUM

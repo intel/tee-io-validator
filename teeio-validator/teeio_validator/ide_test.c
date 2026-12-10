@@ -43,6 +43,139 @@ ide_run_test_config_result_t* g_current_config_result = NULL;
 ide_run_test_group_result_t* g_current_group_result = NULL;
 ide_run_test_case_result_t* g_current_case_result = NULL;
 
+// State of a library-mode run (teeio_run_tests_lib). It is NULL when the CLI
+// runs the tests, so the CLI flow is not changed.
+typedef struct {
+  // info.status is the first error of the run
+  teeio_failure_info_t info;
+
+  // current position in the test flow
+  TEEIO_TEST_CATEGORY test_category;
+  int test_suite_id;
+  int top_id;
+  int config_id;
+  const char *config_name;
+  const char *case_name;
+} teeio_lib_run_t;
+
+static teeio_lib_run_t *m_lib_run = NULL;
+
+static bool lib_run_failed(void)
+{
+  return m_lib_run != NULL && m_lib_run->info.status != TEEIO_STATUS_SUCCESS;
+}
+
+static void lib_step_begin(void)
+{
+  if(m_lib_run != NULL) {
+    teeio_clear_recorded_error();
+  }
+}
+
+static void lib_set_failure(teeio_stage_t stage, teeio_status_t status, int assertion_id, const char *message, const char *detail)
+{
+  teeio_failure_info_t *info = &m_lib_run->info;
+
+  info->status = status;
+  info->stage = stage;
+  info->test_category = m_lib_run->test_category;
+  info->test_suite_id = m_lib_run->test_suite_id;
+  info->top_id = m_lib_run->top_id;
+  info->config_id = m_lib_run->config_id;
+  snprintf(info->config_name, sizeof(info->config_name), "%s", m_lib_run->config_name ? m_lib_run->config_name : "");
+  snprintf(info->case_name, sizeof(info->case_name), "%s", m_lib_run->case_name ? m_lib_run->case_name : "");
+  info->assertion_id = assertion_id;
+
+  if(detail != NULL && detail[0] != '\0') {
+    // "Scan device failed." + detail -> "Scan device failed: <detail>"
+    int len = (int)strlen(message);
+    if(len > 0 && message[len - 1] == '.') {
+      len--;
+    }
+    snprintf(info->message, sizeof(info->message), "%.*s: %s", len, message, detail);
+  } else {
+    snprintf(info->message, sizeof(info->message), "%s", message);
+  }
+}
+
+/**
+ * Check the result of a step of the test flow in library mode.
+ * @step_ok is the result of the step. If the step failed, the error recorded
+ * where the failure was detected is used, otherwise @default_status.
+ * A TEEIO_ASSERT failure in the step is reported as TEEIO_STATUS_INTERNAL_ERROR.
+ *
+ * Returns false if the step failed or the run already failed.
+ * Always returns true in CLI mode.
+ */
+static bool lib_step_end(teeio_stage_t stage, bool step_ok, teeio_status_t default_status, const char *message)
+{
+  char detail[MAX_LINE_LENGTH / 2] = {0};
+  char assert_detail[MAX_LINE_LENGTH / 2] = {0};
+
+  if(m_lib_run == NULL) {
+    return true;
+  }
+  if(m_lib_run->info.status != TEEIO_STATUS_SUCCESS) {
+    return false;
+  }
+
+  teeio_status_t status = teeio_get_recorded_error(detail, sizeof(detail));
+  bool asserted = teeio_get_recorded_assert(assert_detail, sizeof(assert_detail));
+  if(step_ok && !asserted) {
+    return true;
+  }
+
+  if(status == TEEIO_STATUS_SUCCESS) {
+    if(asserted) {
+      status = TEEIO_STATUS_INTERNAL_ERROR;
+      snprintf(detail, sizeof(detail), "%s", assert_detail);
+    } else {
+      status = default_status;
+    }
+  }
+
+  lib_set_failure(stage, status, -1, message, detail);
+  return false;
+}
+
+/**
+ * Check the assertions recorded by a test case in library mode.
+ * The first failed assertion is reported as TEEIO_STATUS_TEST_FAILED.
+ */
+static bool lib_check_case_result(void)
+{
+  if(m_lib_run == NULL) {
+    return true;
+  }
+  if(m_lib_run->info.status != TEEIO_STATUS_SUCCESS) {
+    return false;
+  }
+
+  ide_run_test_case_result_t *case_result = g_current_case_result;
+  if(case_result != NULL && case_result->total_failed > 0) {
+    ide_run_test_case_assertion_result_t *assertion = case_result->assertion_result;
+    while(assertion != NULL) {
+      if(assertion->type == IDE_COMMON_TEST_CASE_ASSERTION_TYPE_TEST && assertion->result == TEEIO_TEST_RESULT_FAILED) {
+        break;
+      }
+      assertion = assertion->next;
+    }
+    lib_set_failure(TEEIO_STAGE_CASE_RUN, TEEIO_STATUS_TEST_FAILED,
+                    assertion ? assertion->assertion_id : -1,
+                    "Test case assertion failed",
+                    assertion ? assertion->extra_data : NULL);
+    return false;
+  }
+
+  // A case that recorded no assertion at all may have stopped at an error.
+  bool step_ok = true;
+  if(case_result == NULL || case_result->total_passed == 0) {
+    step_ok = teeio_get_recorded_error(NULL, 0) == TEEIO_STATUS_SUCCESS;
+  }
+
+  return lib_step_end(TEEIO_STAGE_CASE_RUN, step_ok, TEEIO_STATUS_TEST_FAILED, "Test case run failed");
+}
+
 extern const char *TEEIO_TEST_CATEGORY_NAMES[];
 teeio_test_funcs_t m_teeio_test_funcs[TEEIO_TEST_CATEGORY_MAX] = {
   // PCIE-IDE
@@ -72,6 +205,19 @@ void teeio_init_test_funcs()
 void teeio_clean_test_libs()
 {
   spdm_test_lib_clean();
+}
+
+TEEIO_TEST_CATEGORY get_test_category_from_configuration(IDE_TEST_CONFIG* test_config, int config_id)
+{
+  TEEIO_ASSERT (test_config != NULL);
+
+  for (int i = 0; i < test_config->configurations.cnt; i++) {
+      if (test_config->configurations.configurations[i].id == config_id) {
+          return test_config->configurations.configurations[i].test_category;
+      }
+  }
+
+  return TEEIO_TEST_CATEGORY_MAX;
 }
 
 void append_config_item(ide_run_test_config_item_t **head, ide_run_test_config_item_t* new)
@@ -683,6 +829,10 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run %s\n", test_case->name));
 
+  if(m_lib_run != NULL) {
+    m_lib_run->case_name = test_case->name;
+  }
+
   if(case_context->action == IDE_COMMON_TEST_ACTION_SKIP)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s skipped.\n", test_case->name));
@@ -690,21 +840,37 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
   // check if the test_config is supported.
-  if(!do_run_test_config_support(run_test_config, top_type, test_category)) {
+  lib_step_begin();
+  bool ret = do_run_test_config_support(run_test_config, top_type, test_category);
+  if(!ret) {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s is not supported.\n", run_test_config->name));
+  }
+  if(!lib_step_end(TEEIO_STAGE_CONFIG_SUPPORT, ret, TEEIO_STATUS_NOT_SUPPORTED, "Test configuration is not supported") || !ret) {
     return true;
   }
 
   // call test_config's enable function
-  if(!do_run_test_config_enable(run_test_config, top_type, test_category)) {
+  lib_step_begin();
+  ret = do_run_test_config_enable(run_test_config, top_type, test_category);
+  if(!ret) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "run_test_config_enable failed. %s skipped.\n", test_case->name));
+  }
+  if(!lib_step_end(TEEIO_STAGE_CONFIG_ENABLE, ret, TEEIO_STATUS_CONFIG_FAILED, "Test configuration enable failed") || !ret) {
+    if(m_lib_run != NULL) {
+      // library mode: undo a partially enabled configuration
+      do_run_test_config_disable(run_test_config, top_type, test_category);
+    }
     return true;
   }
 
   if(test_case->setup_func != NULL) {
-    if(!test_case->setup_func(context)) {
+    lib_step_begin();
+    ret = test_case->setup_func(context);
+    if(!ret) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s setup failed. So skipped.\n", test_case->name));
       case_context->action = IDE_COMMON_TEST_ACTION_SKIP;
+    }
+    if(!lib_step_end(TEEIO_STAGE_CASE_SETUP, ret, TEEIO_STATUS_SETUP_FAILED, "Test case setup failed") || !ret) {
       goto TestCaseDone;
     }
   }
@@ -718,21 +884,31 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
   }
 
   if(test_case->run_func != NULL) {
+    lib_step_begin();
     test_case->run_func(context);
+    if(!lib_check_case_result()) {
+      goto TestCaseDone;
+    }
   }
 
   if(test_case->config_check_required) {
     // check config
-    do_run_test_config_check(run_test_config, top_type, test_category);
+    lib_step_begin();
+    ret = do_run_test_config_check(run_test_config, top_type, test_category);
+    lib_step_end(TEEIO_STAGE_CONFIG_CHECK, ret, TEEIO_STATUS_CONFIG_FAILED, "Test configuration check failed");
   }
 
 TestCaseDone:
 
   if(test_case->teardown_func != NULL) {
+    lib_step_begin();
     test_case->teardown_func(context);
+    lib_step_end(TEEIO_STAGE_CASE_TEARDOWN, true, TEEIO_STATUS_INTERNAL_ERROR, "Test case teardown failed");
   }
 
-  do_run_test_config_disable(run_test_config, top_type, test_category);
+  lib_step_begin();
+  ret = do_run_test_config_disable(run_test_config, top_type, test_category);
+  lib_step_end(TEEIO_STAGE_CONFIG_DISABLE, ret, TEEIO_STATUS_CONFIG_FAILED, "Test configuration disable failed");
 
   return true;
 }
@@ -759,12 +935,27 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run TestGroup (%s %s %s)\n", run_test_group->name, run_test_config->name, run_test_group->test_case->class));
 
+  if(m_lib_run != NULL) {
+    m_lib_run->top_id = group_context->top->id;
+    m_lib_run->case_name = NULL;
+  }
+
   // call run_test_group's setup function
   bool group_setup_result = true;
   TEEIO_ASSERT(run_test_group->setup_func);
+  lib_step_begin();
   if(!run_test_group->setup_func(group_context)) {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s failed at test_group->setup().\n", run_test_config->name));
     group_setup_result = false;
+  }
+  const char *setup_message = group_result->func_results[TEEIO_TEST_GROUP_FUNC_SETUP].extra_data;
+  if(!lib_step_end(TEEIO_STAGE_GROUP_SETUP, group_setup_result, TEEIO_STATUS_SETUP_FAILED,
+                   (group_setup_result || setup_message[0] == '\0') ? "Test group setup failed" : setup_message)) {
+    if(group_setup_result) {
+      // library mode: setup succeeded but reported an internal error
+      run_test_group->teardown_func(group_context);
+      group_setup_result = false;
+    }
   }
 
   ide_run_test_case_t *test_case = run_test_group->test_case;
@@ -774,7 +965,7 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
     g_current_case_result = alloc_run_test_case_result(group_result, test_case);
 
     // run the test_case
-    if(group_setup_result) {
+    if(group_setup_result && !lib_run_failed()) {
       do_run_test_case(test_case, run_test_config, test_category, top_type);
     }
 
@@ -785,7 +976,12 @@ bool do_run_test_group(ide_run_test_group_t *run_test_group, ide_run_test_config
 
   // call run_test_group's teardown function
   if(group_setup_result) {
-    run_test_group->teardown_func(group_context);
+    if(m_lib_run != NULL) {
+      m_lib_run->case_name = NULL;
+    }
+    lib_step_begin();
+    bool teardown_result = run_test_group->teardown_func(group_context);
+    lib_step_end(TEEIO_STAGE_GROUP_TEARDOWN, teardown_result, TEEIO_STATUS_TEARDOWN_FAILED, "Test group teardown failed");
   }
 
   // config_context is reused between different run_group_test
@@ -862,11 +1058,21 @@ bool do_run_test_suite(ide_run_test_suite_t *run_test_suite)
 
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run %s\n", run_test_suite->name));
 
-    while(run_test_config != NULL) {
+    if(m_lib_run != NULL) {
+      m_lib_run->test_category = suite_context->test_category;
+      m_lib_run->test_suite_id = suite_context->test_suite_id;
+    }
+
+    while(run_test_config != NULL && !lib_run_failed()) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Run Configuration_%d\n", run_test_config->config_id));
       g_current_config_result = alloc_run_test_config_result(run_test_suite, run_test_config);
 
-      while (run_test_group != NULL)
+      if(m_lib_run != NULL) {
+        m_lib_run->config_id = run_test_config->config_id;
+        m_lib_run->config_name = run_test_config->name;
+      }
+
+      while (run_test_group != NULL && !lib_run_failed())
       {
         // alloc group_result
         g_current_group_result = alloc_run_test_group_result(run_test_group, g_current_config_result);
@@ -1251,4 +1457,129 @@ bool run(IDE_TEST_CONFIG *test_config)
   clean_tests_data(run_test_suite);
 
   return true;
+}
+/**
+ * Check that the enabled test suites of @test_config refer to valid
+ * topologies, configurations, ports and test cases, so that preparing the
+ * tests data does not hit a TEEIO_ASSERT. Used in library mode.
+ */
+teeio_status_t teeio_check_test_config(IDE_TEST_CONFIG *test_config, char *message, size_t message_size)
+{
+  int suites_cnt = 0;
+  char case_name[MAX_LINE_LENGTH] = {0};
+
+  for(int i = 0; i < MAX_TEST_SUITE_NUM; i++) {
+    IDE_TEST_SUITE *suite = test_config->test_suites.test_suites + i;
+    if(suite->id == 0 || !suite->enabled) {
+      continue;
+    }
+
+    if((int)suite->test_category < 0 || (int)suite->test_category >= (int)TEEIO_TEST_CATEGORY_MAX) {
+      snprintf(message, message_size, "TestSuite_%d: invalid test category %d", suite->id, (int)suite->test_category);
+      return TEEIO_STATUS_INVALID_CONFIG;
+    }
+
+    teeio_test_funcs_t* test_funcs = &m_teeio_test_funcs[suite->test_category];
+    if(test_funcs->get_case_name_func == NULL || test_funcs->get_case_funcs_func == NULL ||
+       test_funcs->get_configuration_funcs_func == NULL || test_funcs->get_group_funcs_func == NULL) {
+      snprintf(message, message_size, "TestSuite_%d: %s is not supported", suite->id, TEEIO_TEST_CATEGORY_NAMES[suite->test_category]);
+      return TEEIO_STATUS_NOT_SUPPORTED;
+    }
+
+    IDE_TEST_TOPOLOGY *top = get_topology_by_id(test_config, suite->topology_id);
+    if(top == NULL || !top->enabled || top->type >= IDE_TEST_TOPOLOGY_TYPE_NUM) {
+      snprintf(message, message_size, "TestSuite_%d: Topology_%d is missing, disabled or invalid", suite->id, suite->topology_id);
+      return TEEIO_STATUS_INVALID_CONFIG;
+    }
+
+    if(get_port_by_id(test_config, top->root_port) == NULL ||
+       get_port_by_id(test_config, top->upper_port) == NULL ||
+       get_port_by_id(test_config, top->lower_port) == NULL) {
+      snprintf(message, message_size, "Topology_%d: a port of the path is missing", top->id);
+      return TEEIO_STATUS_INVALID_CONFIG;
+    }
+
+    IDE_TEST_CONFIGURATION *configuration = get_configuration_by_id(test_config, suite->configuration_id);
+    if(configuration == NULL || !configuration->enabled || configuration->bit_map == 0 ||
+       configuration->type != top->type) {
+      snprintf(message, message_size, "TestSuite_%d: Configuration_%d is missing, disabled, empty or does not match Topology_%d",
+               suite->id, suite->configuration_id, top->id);
+      return TEEIO_STATUS_INVALID_CONFIG;
+    }
+
+    int classes_cnt = 0;
+    while(test_funcs->get_case_name_func(classes_cnt)->class != NULL) {
+      classes_cnt++;
+    }
+
+    for(int j = 0; j < MAX_TEST_CASE_NUM; j++) {
+      IDE_TEST_CASE *tc = suite->test_cases.cases + j;
+      if(tc->cases_cnt == 0) {
+        continue;
+      }
+      if(j >= classes_cnt || tc->cases_cnt > MAX_CASE_ID) {
+        snprintf(message, message_size, "TestSuite_%d: invalid test case class %d", suite->id, j);
+        return TEEIO_STATUS_INVALID_CONFIG;
+      }
+      for(uint32_t k = 0; k < tc->cases_cnt; k++) {
+        snprintf(case_name, sizeof(case_name), "%s.%u", test_funcs->get_case_name_func(j)->class, tc->cases_id[k]);
+        if(!is_valid_test_case(case_name, suite->test_category)) {
+          snprintf(message, message_size, "TestSuite_%d: invalid test case %s", suite->id, case_name);
+          return TEEIO_STATUS_INVALID_CONFIG;
+        }
+      }
+    }
+
+    suites_cnt++;
+  }
+
+  if(suites_cnt == 0) {
+    snprintf(message, message_size, "No enabled test suite");
+    return TEEIO_STATUS_NO_TEST_SELECTED;
+  }
+
+  return TEEIO_STATUS_SUCCESS;
+}
+
+/**
+ * Run tests based on test_config in library mode: stop at the first error.
+ * The result tables are only passed to the log callback.
+ */
+teeio_status_t teeio_run_tests_lib(IDE_TEST_CONFIG *test_config, teeio_failure_info_t *failure_info)
+{
+  teeio_lib_run_t lib_run;
+
+  memset(&lib_run, 0, sizeof(lib_run));
+  lib_run.info.status = TEEIO_STATUS_SUCCESS;
+  lib_run.info.stage = TEEIO_STAGE_NONE;
+  lib_run.info.test_category = TEEIO_TEST_CATEGORY_MAX;
+  lib_run.info.assertion_id = -1;
+  lib_run.test_category = TEEIO_TEST_CATEGORY_MAX;
+  m_lib_run = &lib_run;
+
+  lib_step_begin();
+  ide_run_test_suite_t *run_test_suite = prepare_tests_data(test_config);
+  if(lib_step_end(TEEIO_STAGE_PREPARE, run_test_suite != NULL, TEEIO_STATUS_NO_TEST_SELECTED, "Prepare the tests failed")) {
+    ide_run_test_suite_t *itr = run_test_suite;
+    while(itr != NULL && !lib_run_failed()) {
+      do_run_test_suite(itr);
+      itr = itr->next;
+    }
+  }
+
+  print_test_results(run_test_suite, true);
+  print_test_results(run_test_suite, false);
+
+  clean_tests_data(run_test_suite);
+
+  g_current_config_result = NULL;
+  g_current_group_result = NULL;
+  g_current_case_result = NULL;
+  m_lib_run = NULL;
+
+  if(failure_info != NULL) {
+    *failure_info = lib_run.info;
+  }
+
+  return lib_run.info.status;
 }
