@@ -125,6 +125,7 @@ void *spdm_client_init(void)
 
     m_spdm_context = (void *)malloc(libspdm_get_context_size());
     if (m_spdm_context == NULL) {
+        teeio_record_error(TEEIO_STATUS_OUT_OF_MEMORY, "Failed to allocate the SPDM context");
         return NULL;
     }
     spdm_context = m_spdm_context;
@@ -149,6 +150,7 @@ void *spdm_client_init(void)
     scratch_buffer_size = libspdm_get_sizeof_required_scratch_buffer(m_spdm_context);
     m_scratch_buffer = (void *)malloc(scratch_buffer_size);
     if (m_scratch_buffer == NULL) {
+        teeio_record_error(TEEIO_STATUS_OUT_OF_MEMORY, "Failed to allocate the SPDM scratch buffer");
         free(m_spdm_context);
         m_spdm_context = NULL;
         return NULL;
@@ -156,6 +158,7 @@ void *spdm_client_init(void)
     libspdm_set_scratch_buffer (spdm_context, m_scratch_buffer, scratch_buffer_size);
 
     if (!teeio_spdm_apply_version_override(spdm_context)) {
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "Failed to request SPDM version 0x%02x", m_requested_spdm_version);
         free(m_scratch_buffer);
         m_scratch_buffer = NULL;
         free(m_spdm_context);
@@ -227,6 +230,7 @@ void *spdm_client_init(void)
     status = libspdm_init_connection(spdm_context, false);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_INFO, "libspdm_init_connection failed with 0x%x\n", (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_init_connection failed (0x%x)", (uint32_t)status);
         free(m_spdm_context);
         m_spdm_context = NULL;
         return NULL;
@@ -357,6 +361,7 @@ bool spdm_connect (void *spdm_context, uint32_t *session_id)
                                       cert_chain.cert_chain);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_INFO, "libspdm_get_certificate (slot=%d) - %x\n", slot_id, (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_get_certificate (slot=%d) failed (0x%x)", slot_id, (uint32_t)status);
         return false;
     }
     cert_chain_name[18] = slot_id + '0';
@@ -376,6 +381,7 @@ bool spdm_connect (void *spdm_context, uint32_t *session_id)
                 NULL, NULL);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "libspdm_start_session - %x\n", (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_start_session failed (0x%x)", (uint32_t)status);
         return false;
     }
 
@@ -393,6 +399,7 @@ bool spdm_connect (void *spdm_context, uint32_t *session_id)
                                                     &measurement_record_length);
         if (LIBSPDM_STATUS_IS_ERROR(status)) {
             TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "spdm_send_receive_get_measurement - %x\n", (uint32_t)status));
+            teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "SPDM GET_MEASUREMENTS failed (0x%x)", (uint32_t)status);
             return false;
         }
 
@@ -431,6 +438,7 @@ bool spdm_stop(void *spdm_context, uint32_t session_id)
     libspdm_return_t status = libspdm_stop_session(spdm_context, session_id, 0);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "libspdm_stop_session - %x\n", (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_stop_session failed (0x%x)", (uint32_t)status);
         return false;
     }
 
@@ -449,6 +457,7 @@ bool spdm_start_session(void *spdm_context, uint32_t *session_id)
                 NULL, NULL);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "spdm_start_session: libspdm_start_session - %x\n", (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_start_session failed (0x%x)", (uint32_t)status);
         return false;
     }
 
@@ -468,6 +477,7 @@ bool spdm_start_psk_session(void *spdm_context, const void *psk_hint,
                 NULL, NULL);
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "spdm_start_psk_session: libspdm_start_session - %x\n", (uint32_t)status));
+        teeio_record_error(TEEIO_STATUS_SPDM_ERROR, "libspdm_start_session (PSK) failed (0x%x)", (uint32_t)status);
         return false;
     }
 

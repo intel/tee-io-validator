@@ -19,14 +19,16 @@ INCLUDE_DIRECTORIES(${SPDM_DEVICE_DIR}/include
                     ${TEEIO_VALIDATOR_DIR}/include
 )
 
-SET(src_teeio_validator
-    teeio_validator.c
-    cmdline.c
+# libteeio_validator.a: the validator core and the library API
+# (public header: include/teeio_validator_lib.h)
+SET(src_teeio_validator_lib
+    teeio_globals.c
+    teeio_validator_lib.c
     ide_test_ini.c
     ide_test.c
     )
 
-SET(teeio_validator_LIBRARY
+SET(teeio_validator_lib_LIBRARY
     debuglib
     helperlib
     spdmlib
@@ -38,5 +40,15 @@ SET(teeio_validator_LIBRARY
     multi_ide_test_lib
     )
 
+ADD_LIBRARY(teeio_validator_lib STATIC ${src_teeio_validator_lib})
+SET_TARGET_PROPERTIES(teeio_validator_lib PROPERTIES OUTPUT_NAME teeio_validator)
+TARGET_LINK_LIBRARIES(teeio_validator_lib ${teeio_validator_lib_LIBRARY})
+
+# teeio_validator: the command line interface on top of the library
+SET(src_teeio_validator
+    teeio_validator.c
+    cmdline.c
+    )
+
 ADD_EXECUTABLE(teeio_validator ${src_teeio_validator})
-TARGET_LINK_LIBRARIES(teeio_validator ${teeio_validator_LIBRARY})
+TARGET_LINK_LIBRARIES(teeio_validator teeio_validator_lib)

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "hal/base.h"
 #include "hal/library/debuglib.h"
@@ -97,6 +98,7 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
                             ide_reg_block, &ide_reg_block_count);
   if (LIBSPDM_STATUS_IS_ERROR(status)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_query failed with status=0x%x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_query failed with status=0x%x", status);
     return false;
   }
   TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "pci_ide_km_query result: port_index=%d dev_func=0x%x bus=0x%x segment=0x%x max_port_index=%d\n",
@@ -116,6 +118,7 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
                                 ide_reg_block, &ide_reg_block_count);
       if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_query failed with status=0x%x\n", status));
+        teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_query failed with status=0x%x", status);
         return false;
       }
       TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "pci_ide_km_query result: port_index=%d dev_func=0x%x bus=0x%x segment=0x%x max_port_index=%d\n",
@@ -133,6 +136,45 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
 }
 
 // selective_ide test group
+
+extern int m_dev_fp;
+extern uint32_t g_doe_extended_offset;
+
+/**
+ * Release what common_test_group_setup() opened before it failed, without
+ * any output. The test group teardown is not called after a failed setup.
+ */
+static void common_test_group_setup_cleanup(pcie_ide_test_group_context_t *context, bool dev_port_opened,
+                                            bool root_port_opened, void *spdm_context, uint32_t session_id)
+{
+  if(spdm_context != NULL) {
+    teeio_spdm_session_close(&spdm_context, &session_id);
+  }
+  context->spdm_doe.spdm_context = NULL;
+  context->spdm_doe.session_id = 0;
+
+  // init_root_port() closes the configuration space on failure, but not the KCBAR mapping
+  ide_common_test_port_context_t *root_port = &context->common.upper_port;
+  if(root_port->kcbar_fd > 0) {
+    unmap_kcbar_addr(root_port->kcbar_fd, root_port->mapped_kcbar_addr);
+  }
+  root_port->kcbar_fd = 0;
+  root_port->mapped_kcbar_addr = NULL;
+  if(root_port_opened && root_port->cfg_space_fd > 0) {
+    close(root_port->cfg_space_fd);
+    unset_device_info(root_port->cfg_space_fd);
+  }
+  root_port->cfg_space_fd = 0;
+
+  ide_common_test_port_context_t *dev_port = &context->common.lower_port;
+  if(dev_port_opened && dev_port->cfg_space_fd > 0) {
+    close(dev_port->cfg_space_fd);
+    unset_device_info(dev_port->cfg_space_fd);
+    m_dev_fp = 0;
+    g_doe_extended_offset = 0;
+  }
+  dev_port->cfg_space_fd = 0;
+}
 
 /**
  * This function works to setup selective_ide and link_ide
@@ -173,6 +215,7 @@ static bool common_test_group_setup(void *test_context)
 
   if (!ret) {
     teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Initialize root port failed.");
+    common_test_group_setup_cleanup(context, true, false, NULL, 0);
     return false;
   }
 
@@ -180,12 +223,14 @@ static bool common_test_group_setup(void *test_context)
   void *spdm_context = spdm_client_init();
   if(spdm_context == NULL) {
     teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Initialize spdm failed.");
+    common_test_group_setup_cleanup(context, true, true, NULL, 0);
     return false;
   }
 
   uint32_t session_id = 0;
   if(!spdm_connect(spdm_context, &session_id)) {
     teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Spdm connect failed.");
+    common_test_group_setup_cleanup(context, true, true, spdm_context, session_id);
     return false;
   }
 
@@ -194,6 +239,7 @@ static bool common_test_group_setup(void *test_context)
 
   if (!ide_query_port_index(test_context)) {
     teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Query port_index for lower_port failed.");
+    common_test_group_setup_cleanup(context, true, true, spdm_context, session_id);
     return false;
   }
 

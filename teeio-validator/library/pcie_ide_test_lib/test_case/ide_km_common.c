@@ -117,6 +117,7 @@ bool ide_km_key_prog(
                                  &kp_ack_status);
     if(LIBSPDM_STATUS_IS_ERROR(status)) {
       TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_key_prog failed with status=0x%x\n", status));
+      teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_key_prog failed with status=0x%x", status);
       return false;
     }
 
@@ -125,6 +126,7 @@ bool ide_km_key_prog(
 
     if(kp_ack_status != PCI_IDE_KM_KP_ACK_STATUS_SUCCESS) {
       TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_key_prog failed with kp_ack_status=0x%x\n", kp_ack_status));
+      teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_key_prog failed with kp_ack_status=0x%x", kp_ack_status);
       return false;
     }
 
@@ -274,6 +276,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_query failed with status=0x%x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_query failed with status=0x%x", status);
     return false;
   }
 
@@ -373,6 +376,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "KSetGo %s|RX|PR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|PR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -383,6 +387,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|RX|NPR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|NPR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -393,6 +398,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|RX|CPL failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|CPL failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -406,6 +412,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|PR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|PR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -416,6 +423,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|NPR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|NPR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -426,6 +434,7 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|CPL failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|CPL failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -561,6 +570,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|RX|PR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|PR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -571,6 +581,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|RX|NPR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|NPR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -581,6 +592,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|RX|CPL failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|RX|CPL failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -594,6 +606,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|PR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|PR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -604,6 +617,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|NPR failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|NPR failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 
@@ -614,6 +628,7 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "KSetGo %s|TX|CPL failed with 0x%x\n", k_set_names[ks], status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "KSetGo %s|TX|CPL failed with 0x%x", k_set_names[ks], status);
     return false;
   }
 

@@ -1523,6 +1523,7 @@ void CloseIniFile(
 
   IniContext = Context;
   FreeAllList(IniContext->SectionHead, IniContext->CommentHead);
+  free(IniContext);
 
   return;
 }

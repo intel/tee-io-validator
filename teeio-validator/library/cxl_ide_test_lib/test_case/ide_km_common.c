@@ -95,6 +95,7 @@ bool cxl_ide_generate_key(const void *pci_doe_context,
 
       if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_get_key failed with status=0x%08x.\n", status));
+        teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_get_key failed with status=0x%08x.", status);
         result = false;
         goto GenKeyIvDone;
       }
@@ -163,6 +164,7 @@ bool cxl_stop_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_set_stop RX failed with status=%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_set_stop RX failed with status=%08x", status);
     return false;
   }
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "key_set_stop RX\n"));
@@ -174,6 +176,7 @@ bool cxl_stop_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_set_stop TX failed with status=%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_set_stop TX failed with status=%08x", status);
     return false;
   }
   LIBSPDM_DEBUG((LIBSPDM_DEBUG_INFO, "key_set_stop TX\n"));
@@ -206,6 +209,8 @@ static bool do_query_port_index(spdm_doe_context_t *spdm_doe,
     if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_query failed for port %d with status=0x%08x\n", 
                      port_index, status));
+        teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_query failed for port %d with status=0x%08x", 
+                     port_index, status);
         return false;
     }
 
@@ -359,6 +364,7 @@ bool cxl_setup_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_prog RX failed with status=0x%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_prog RX failed with status=0x%08x", status);
     TEEIO_ASSERT(false);
     return false;
   }
@@ -375,6 +381,7 @@ bool cxl_setup_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_prog TX failed with status=0x%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_prog TX failed with status=0x%08x", status);
     TEEIO_ASSERT(false);
     return false;
   }
@@ -410,6 +417,7 @@ bool cxl_setup_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_set_go RX failed with status=0x%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_set_go RX failed with status=0x%08x", status);
     TEEIO_ASSERT(false);
     return false;
   }
@@ -431,6 +439,7 @@ bool cxl_setup_ide_stream(void *doe_context, void *spdm_context,
   if (LIBSPDM_STATUS_IS_ERROR(status))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "cxl_ide_km_key_set_go TX failed with status=0x%08x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "cxl_ide_km_key_set_go TX failed with status=0x%08x", status);
     TEEIO_ASSERT(false);
     return false;
   }

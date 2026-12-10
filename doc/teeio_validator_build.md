@@ -36,6 +36,11 @@ Below binaries are generated in `build/bin` directory.
 - teeio_validator
 - lside
 - setide
+- lib_sample (sample consumer of the library)
+
+The validator library `libteeio_validator.a` and the libraries it depends on
+are generated in `build/lib` directory. See
+[TEE-IO Device Validation Library](./teeio_validator_library.md).
 
 ### Example CMake commands
 

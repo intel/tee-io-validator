@@ -29,6 +29,98 @@ const char* m_ide_log_level[] = {
 #define TIME_STAMP_LENGTH 64
 char m_timestamp[TIME_STAMP_LENGTH];
 
+#define TEEIO_RECORDED_DETAIL_LENGTH 256
+
+static bool m_library_mode = false;
+static teeio_log_cb_t m_log_cb = NULL;
+static void *m_log_ctx = NULL;
+
+static teeio_status_t m_recorded_status = TEEIO_STATUS_SUCCESS;
+static char m_recorded_detail[TEEIO_RECORDED_DETAIL_LENGTH];
+static bool m_recorded_assert = false;
+static char m_recorded_assert_detail[TEEIO_RECORDED_DETAIL_LENGTH];
+
+void teeio_debug_set_library_mode(bool enable)
+{
+  m_library_mode = enable;
+}
+
+bool teeio_debug_is_library_mode(void)
+{
+  return m_library_mode;
+}
+
+void teeio_debug_set_log_callback(teeio_log_cb_t cb, void *ctx)
+{
+  m_log_cb = cb;
+  m_log_ctx = ctx;
+}
+
+// In library mode the output is not formatted at all if nobody receives it.
+bool teeio_output_dropped(void)
+{
+  return m_library_mode && m_log_cb == NULL;
+}
+
+/**
+ * The output switch. Returns true if the message was handled in library mode
+ * (forwarded to the log callback or dropped). Returns false in console mode;
+ * the caller then prints the message as before.
+ */
+bool teeio_output_redirected(int level, const char *message)
+{
+  if(!m_library_mode) {
+    return false;
+  }
+
+  if(m_log_cb != NULL) {
+    m_log_cb((teeio_log_level_t)level, message, m_log_ctx);
+  }
+
+  return true;
+}
+
+void teeio_record_error(teeio_status_t status, const char *format, ...)
+{
+  va_list marker;
+
+  if(status == TEEIO_STATUS_SUCCESS || m_recorded_status != TEEIO_STATUS_SUCCESS) {
+    return;
+  }
+
+  m_recorded_status = status;
+  m_recorded_detail[0] = '\0';
+  if(format != NULL) {
+    va_start(marker, format);
+    vsnprintf(m_recorded_detail, sizeof(m_recorded_detail), format, marker);
+    va_end(marker);
+  }
+}
+
+teeio_status_t teeio_get_recorded_error(char *detail, size_t detail_size)
+{
+  if(detail != NULL && detail_size > 0) {
+    snprintf(detail, detail_size, "%s", m_recorded_status == TEEIO_STATUS_SUCCESS ? "" : m_recorded_detail);
+  }
+  return m_recorded_status;
+}
+
+bool teeio_get_recorded_assert(char *detail, size_t detail_size)
+{
+  if(detail != NULL && detail_size > 0) {
+    snprintf(detail, detail_size, "%s", m_recorded_assert ? m_recorded_assert_detail : "");
+  }
+  return m_recorded_assert;
+}
+
+void teeio_clear_recorded_error(void)
+{
+  m_recorded_status = TEEIO_STATUS_SUCCESS;
+  m_recorded_detail[0] = '\0';
+  m_recorded_assert = false;
+  m_recorded_assert_detail[0] = '\0';
+}
+
 TEEIO_DEBUG_LEVEL get_ide_log_level_from_string(const char* debug_level)
 {
   if(debug_level == NULL) {
@@ -75,7 +167,7 @@ void teeio_debug_print(int debug_level, const char *format, ...)
     char buffer[IDE_MAX_LOG_MESSAGE_LENGTH] = {0};
     va_list marker;
 
-    if (debug_level > g_debug_level) {
+    if (debug_level > g_debug_level || teeio_output_dropped()) {
         return;
     }
 
@@ -84,6 +176,10 @@ void teeio_debug_print(int debug_level, const char *format, ...)
     vsnprintf(buffer, sizeof(buffer), format, marker);
 
     va_end(marker);
+
+    if (teeio_output_redirected(debug_level, buffer)) {
+        return;
+    }
 
     char* timestamp = current_time();
 
@@ -100,11 +196,19 @@ void teeio_print(const char *format, ...)
     char buffer[IDE_MAX_LOG_MESSAGE_LENGTH] = {0};
     va_list marker;
 
+    if (teeio_output_dropped()) {
+        return;
+    }
+
     va_start(marker, format);
 
     vsnprintf(buffer, sizeof(buffer), format, marker);
 
     va_end(marker);
+
+    if (teeio_output_redirected(TEEIO_LOG_LEVEL_PRINT, buffer)) {
+        return;
+    }
 
     char* timestamp = current_time();
     printf("[%s] %s", timestamp, buffer);
@@ -126,6 +230,17 @@ void teeio_print(const char *format, ...)
 
 void debug_lib_assert(const char* which_assert, const char *file_name, int line_number, const char *description)
 {
+    // In library mode an assertion is reported through the status path
+    // (TEEIO_STATUS_INTERNAL_ERROR). It never prints, aborts or hangs.
+    if (m_library_mode) {
+        if (!m_recorded_assert) {
+            m_recorded_assert = true;
+            snprintf(m_recorded_assert_detail, sizeof(m_recorded_assert_detail), "%s: %s(%d): %s",
+                     which_assert, file_name, line_number, description);
+        }
+        return;
+    }
+
     printf("%s: %s(%d): %s\n", which_assert, file_name, (int32_t)(uint32_t)line_number,
            description);
 

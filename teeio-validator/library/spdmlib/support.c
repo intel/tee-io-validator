@@ -95,6 +95,11 @@ bool libspdm_write_output_file(const char *file_name, const void *file_data,
 {
     FILE *fp_out;
 
+    // The library creates no files.
+    if (teeio_debug_is_library_mode()) {
+        return true;
+    }
+
     if ((fp_out = fopen(file_name, "w+b")) == NULL) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Unable to open file %s\n", file_name));
         return false;

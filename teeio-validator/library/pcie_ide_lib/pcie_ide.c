@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <sys/mman.h>
+#include <errno.h>
+#include <string.h>
 
 #include "teeio_validator.h"
 #include "hal/library/debuglib.h"
@@ -84,6 +86,11 @@ int open_configuration_space(char *bdf)
   if (fd == -1)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "open %s error!\n", buf));
+    if (errno == ENOENT) {
+      teeio_record_error(TEEIO_STATUS_DEVICE_NOT_FOUND, "%s is not found", bdf);
+    } else {
+      teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "open %s failed: %s", buf, strerror(errno));
+    }
     return -1;
   }
   else
@@ -269,6 +276,7 @@ bool open_root_port(ide_common_test_port_context_t *port_context)
   if (ecap_offset == 0)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "ECAP Offset of IDE is NOT found\n"));
+    teeio_record_error(TEEIO_STATUS_NOT_SUPPORTED, "IDE Extended Capability is not found in %s", port->bdf);
     goto InitRootPortFail;
   }
   else
@@ -977,6 +985,7 @@ bool init_pci_doe(int fd)
   int doe_cnt = MAX_PCI_DOE_CNT;
   if(!get_doe_extended_cap_offset(fd, doe_extended_offsets, &doe_cnt)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Can not find PCI DOE Extended Cap!\n"));
+    teeio_record_error(TEEIO_STATUS_DOE_ERROR, "PCI DOE Extended Capability is not found");
     return false;
   }
 
@@ -1054,6 +1063,7 @@ bool open_dev_port(ide_common_test_port_context_t *port_context)
   if (ecap_offset == 0)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "ECAP Offset of IDE is NOT found\n"));
+    teeio_record_error(TEEIO_STATUS_NOT_SUPPORTED, "IDE Extended Capability is not found in %s", port->bdf);
     goto OpenDevFail;
   }
   else

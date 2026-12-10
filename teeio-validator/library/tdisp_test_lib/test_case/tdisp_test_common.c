@@ -53,6 +53,9 @@ bool tdisp_test_get_version (void *test_context, uint32_t function_id,
 	libspdm_return_t status = pci_tdisp_send_receive_data (group_context->spdm_doe.spdm_context,
 		&group_context->spdm_doe.session_id, &request, request_size, response, response_size);
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 
@@ -83,6 +86,9 @@ bool tdisp_test_get_capabilities (void *test_context, uint32_t function_id,
 	libspdm_return_t status = pci_tdisp_send_receive_data (group_context->spdm_doe.spdm_context,
 		&group_context->spdm_doe.session_id, &request, request_size, response, response_size);
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 
@@ -108,6 +114,9 @@ bool tdisp_test_get_state (void *test_context, uint32_t function_id,
 	libspdm_return_t status = pci_tdisp_send_receive_data (group_context->spdm_doe.spdm_context,
 		&group_context->spdm_doe.session_id, &request, request_size, response, response_size);
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 
@@ -142,6 +151,9 @@ bool tdisp_test_lock_interface (void *test_context, uint32_t function_id,
 	libspdm_return_t status = pci_tdisp_send_receive_data (group_context->spdm_doe.spdm_context,
 		&group_context->spdm_doe.session_id, &request, request_size, response, response_size);
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 
@@ -171,6 +183,9 @@ bool tdisp_test_start_interface (void *test_context, uint32_t function_id,
 
 	libspdm_zero_mem (&request.start_interface_nonce, sizeof (request.start_interface_nonce));
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 
@@ -196,6 +211,9 @@ bool tdisp_test_stop_interface (void *test_context, uint32_t function_id,
 	libspdm_return_t status = pci_tdisp_send_receive_data (group_context->spdm_doe.spdm_context,
 		&group_context->spdm_doe.session_id, &request, request_size, response, response_size);
 
+	if (LIBSPDM_STATUS_IS_ERROR (status)) {
+		teeio_record_error (TEEIO_STATUS_TDISP_ERROR, "TDISP request 0x%02x failed (0x%x)", request.header.message_type, (uint32_t)status);
+	}
 	return LIBSPDM_STATUS_IS_ERROR (status) == false;
 }
 

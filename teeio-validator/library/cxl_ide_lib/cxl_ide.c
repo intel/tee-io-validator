@@ -344,6 +344,7 @@ uint8_t* cxl_map_bar_addr(int cfg_space_fd, uint32_t bar, uint64_t offset_in_bar
   int mem_fd = open("/dev/mem", O_RDWR | O_SYNC);
   if(mem_fd == -1) {
       TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "Failed to open /dev/mem\n"));
+      teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "Failed to open /dev/mem");
       return NULL;
   }
 
@@ -360,6 +361,7 @@ uint8_t* cxl_map_bar_addr(int cfg_space_fd, uint32_t bar, uint64_t offset_in_bar
   mem_ptr = (uint8_t *)mmap(NULL, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, mem_fd, target + (uint32_t)offset_in_bar + CXL_IO_REG_BLOCK_SIZE);
   if (mem_ptr == MAP_FAILED) {
       TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "Failed to mmap CXL.cachemem component reg block\n"));
+      teeio_record_error(TEEIO_STATUS_PCI_ACCESS_ERROR, "Failed to mmap CXL.cachemem component reg block");
       close(mem_fd);
       mem_ptr = NULL;
       mem_fd = 0;
