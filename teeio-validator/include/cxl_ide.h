@@ -12,6 +12,7 @@
 #include <sys/param.h>
 #include "cxl.h"
 #include "intel_keyp.h"
+#include "teeio_validator_lib.h"
 
 #define MAX_CXL_QUERY_CASE_ID 2
 #define MAX_CXL_KEYPROG_CASE_ID 9
@@ -97,16 +98,6 @@ typedef struct {
   CXL_PRIV_DATA_MEMCACHE_REG_DATA memcache;
   CXL_PRIV_DATA_QUERY_RESP_DATA query_resp;
 } CXL_PRIV_DATA;
-
-typedef enum {
-  CXL_IDE_MODE_CONTAINMENT = 0,
-  CXL_IDE_MODE_SKID,
-  CXL_IDE_MODE_MAX
-} CXL_IDE_MODE;
-
-typedef struct {
-  CXL_IDE_MODE ide_mode;
-} CXL_IDE_PRIV_CONFIG_DATA;
 
 #pragma pack(0)
 

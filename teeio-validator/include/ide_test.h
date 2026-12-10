@@ -16,28 +16,29 @@
 #include "spdm_test.h"
 #include "intel_keyp.h"
 #include "teeio_debug.h"
+#include "teeio_validator_lib.h"
 
 #define NOT_IMPLEMENTED(msg) \
   TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Not implemented - %s\n", msg)); \
   TEEIO_ASSERT(false)
 
-#define MAX_SUPPORTED_PORTS_NUM     16
-#define MAX_SUPPORTED_SWITCHES_NUM  16
-#define MAX_SUPPORTED_SWITCH_PORTS_NUM  16
-#define PORT_NAME_LENGTH 32
-#define SWITCH_NAME_LENGTH 32
-#define BDF_LENGTH 13
+#define MAX_SUPPORTED_PORTS_NUM     TEEIO_MAX_SUPPORTED_PORTS_NUM
+#define MAX_SUPPORTED_SWITCHES_NUM  TEEIO_MAX_SUPPORTED_SWITCHES_NUM
+#define MAX_SUPPORTED_SWITCH_PORTS_NUM  TEEIO_MAX_SUPPORTED_SWITCH_PORTS_NUM
+#define PORT_NAME_LENGTH TEEIO_PORT_NAME_LENGTH
+#define SWITCH_NAME_LENGTH TEEIO_SWITCH_NAME_LENGTH
+#define BDF_LENGTH TEEIO_BDF_LENGTH
 #define DF_LENGTH 5
 #define TEST_CASE_DESCRIPTION_LENGTH 32
 #define MAX_SUPPORTED_TEST_CASE_NUM 32
 #define TEST_CASE_DETAILED_RESULTS_LENGTH 256
 #define MAX_FILE_NAME 256
 #define MAX_ARRAY_NUMBER 256
-#define MAX_TOPOLOGY_NUM 16
-#define MAX_CONFIGURATION_NUM 32
-#define MAX_TEST_SUITE_NUM 32
+#define MAX_TOPOLOGY_NUM TEEIO_MAX_TOPOLOGY_NUM
+#define MAX_CONFIGURATION_NUM TEEIO_MAX_CONFIGURATION_NUM
+#define MAX_TEST_SUITE_NUM TEEIO_MAX_TEST_SUITE_NUM
 #define MAX_NAME_LENGTH 128
-#define MAX_CASE_NAME_LENGTH  32
+#define MAX_CASE_NAME_LENGTH  TEEIO_MAX_CASE_NAME_LENGTH
 #define MAX_LINE_LENGTH 512
 
 #define MAX_SECTION_NAME_LENGTH 32
@@ -46,13 +47,13 @@
 #define MAX_STREAM_ID 255
 #define MAX_RP_STREAM_INDEX 255
 // 1 cxl_cm_ide + 8 link_ide + 8 selective_ide: link_ide and selective_ide streams need different TCs
-#define MAX_IDE_TEST_STREAM_NUM 17
+#define MAX_IDE_TEST_STREAM_NUM TEEIO_MAX_IDE_TEST_STREAM_NUM
 #define MAX_IDE_TEST_STREAM_TC 7
 // granularity of Memory Base/Limit in the IDE Address Association Registers (PCIe 6.2 Section 7.9.26.5.5)
 #define IDE_ADDR_ASSOC_GRANULARITY 0x100000ULL
 
-#define MAX_CASE_ID 32
-#define MAX_TEST_CASE_NUM 32
+#define MAX_CASE_ID TEEIO_MAX_CASE_ID
+#define MAX_TEST_CASE_NUM TEEIO_MAX_TEST_CASE_NUM
 
 #define INVALID_IDE_ID  0xFF
 #define INVALID_RP_STREAM_INDEX 0xFF
@@ -72,7 +73,6 @@
 #define MAIN_SECION "Main"
 #define MAIN_SECTION_PCI_LOG "pci_log"
 #define MAIN_SECTION_SPDM_VERSION "spdm_version"
-#define TEEIO_SPDM_VERSION_AUTO 0
 
 #define PORTS_SECTION "Ports"
 #define TOPOLOGY_SECTION "Topology_%d"
@@ -80,56 +80,16 @@
 #define TEST_SUITE_SECTION "TestSuite_%d"
 
 typedef enum {
-  TEEIO_TEST_CATEGORY_PCIE_IDE = 0,
-  TEEIO_TEST_CATEGORY_CXL_IDE,
-  TEEIO_TEST_CATEGORY_CXL_TSP,
-  TEEIO_TEST_CATEGORY_TDISP,
-  TEEIO_TEST_CATEGORY_SPDM,
-  TEEIO_TEST_CATEGORY_MULTI_IDE,
-  TEEIO_TEST_CATEGORY_MAX
-} TEEIO_TEST_CATEGORY;
-
-typedef enum {
     TEST_IDE_TYPE_SEL_IDE = 0,
     TEST_IDE_TYPE_LNK_IDE = 1,
     TEST_IDE_TYPE_NA
 } TEST_IDE_TYPE;
-
-typedef enum
-{
-  IDE_PORT_TYPE_ROOTPORT = 0,
-  IDE_PORT_TYPE_ENDPOINT = 1,
-  IDE_PORT_TYPE_SWITCH = 2,
-  IDE_PORT_TYPE_NUM
-} IDE_PORT_TYPE;
 
 typedef enum {
     IDE_TEST_IDE_TYPE_SEL_IDE = 0,
     IDE_TEST_IDE_TYPE_LNK_IDE = 1,
     IDE_TEST_IDE_TYPE_NUM
 } IDE_TEST_IDE_TYPE;
-
-typedef enum {
-  IDE_TEST_CONNECT_DIRECT = 0,
-  IDE_TEST_CONNECT_SWITCH = 1,
-  IDE_TEST_CONNECT_P2P = 2,
-  IDE_TEST_CONNECT_NUM
-} IDE_TEST_CONNECT_TYPE;
-
-typedef enum {
-  IDE_TEST_TOPOLOGY_TYPE_SEL_IDE = 0,
-  IDE_TEST_TOPOLOGY_TYPE_LINK_IDE = 1,
-  IDE_TEST_TOPOLOGY_TYPE_SEL_LINK_IDE = 2,
-  IDE_TEST_TOPOLOGY_TYPE_NUM
-} IDE_TEST_TOPOLOGY_TYPE;
-
-// type of an entry in the streams list of a topology
-typedef enum {
-  IDE_TEST_STREAM_TYPE_LINK_IDE = 0,
-  IDE_TEST_STREAM_TYPE_SEL_IDE = 1,
-  IDE_TEST_STREAM_TYPE_CXL_CM_IDE = 2,
-  IDE_TEST_STREAM_TYPE_NUM
-} IDE_TEST_STREAM_TYPE;
 
 typedef enum {
   IDE_COMMON_TEST_CASE_QUERY = 0,
@@ -144,143 +104,6 @@ typedef enum {
 
 #define TEEIO_TEST_FIXED_TX_KEY_BYTE_VALUE 0x11
 #define TEEIO_TEST_FIXED_RX_KEY_BYTE_VALUE 0x22
-
-typedef struct
-{
-  int id;
-  bool enabled;
-  IDE_PORT_TYPE port_type;
-  char port_name[PORT_NAME_LENGTH];
-  char bdf[BDF_LENGTH];
-  uint16_t segment;
-  uint8_t bus;
-  uint8_t device;
-  uint8_t function;
-  uint8_t port_index;
-} IDE_PORT;
-
-typedef struct
-{
-  int cnt;
-  IDE_PORT ports[MAX_SUPPORTED_PORTS_NUM];
-} IDE_TEST_PORTS_CONFIG;
-
-typedef struct {
-  int id;
-  bool enabled;
-  char name[SWITCH_NAME_LENGTH];
-  int ports_cnt;
-  IDE_PORT ports[MAX_SUPPORTED_SWITCH_PORTS_NUM];
-} IDE_SWITCH;
-
-typedef struct {
-  int cnt;
-  IDE_SWITCH switches[MAX_SUPPORTED_SWITCHES_NUM];
-} IDE_TEST_SWITCHES_CONFIG;
-
-typedef struct _IDE_SWITCH_INTERNAL_CONNECTION IDE_SWITCH_INTERNAL_CONNECTION;
-struct _IDE_SWITCH_INTERNAL_CONNECTION {
-  IDE_SWITCH_INTERNAL_CONNECTION *next;
-  int switch_id;
-  int ups_port;
-  int dps_port;
-};
-
-typedef struct
-{
-  bool pci_log;
-  uint32_t debug_level;
-  bool libspdm_log;
-  bool doe_log;
-  bool wo_tdisp;
-  bool pcap_enable;
-  uint8_t spdm_version;
-} IDE_TEST_MAIN_CONFIG;
-
-typedef struct {
-  IDE_TEST_STREAM_TYPE type;
-  uint8_t stream_id;
-  // link_ide/selective_ide only
-  uint8_t tc;
-  // selective_ide only: memory range instead of the whole device memory window
-  bool has_addr_range;
-  uint64_t addr_base;
-  uint64_t addr_limit;
-} IDE_TEST_STREAM;
-
-typedef struct {
-  int id;
-  bool enabled;
-  IDE_TEST_TOPOLOGY_TYPE type;
-  IDE_TEST_CONNECT_TYPE connection;
-  int root_port;
-  int upper_port;
-  int lower_port;
-  IDE_SWITCH_INTERNAL_CONNECTION *sw_conn1;
-  IDE_SWITCH_INTERNAL_CONNECTION *sw_conn2;
-  uint16_t segment;
-  uint8_t bus;
-  uint8_t stream_id;
-  // streams set up in this order within one SPDM session
-  int streams_cnt;
-  IDE_TEST_STREAM streams[MAX_IDE_TEST_STREAM_NUM];
-} IDE_TEST_TOPOLOGY;
-
-typedef struct {
-  int cnt;
-  IDE_TEST_TOPOLOGY topologies[MAX_TOPOLOGY_NUM];
-} IDE_TEST_TOPOLOGYS;
-
-typedef union {
-  CXL_IDE_PRIV_CONFIG_DATA cxl_ide;
-} IDE_TEST_CONFIGURATION_PRIV_DATA;
-
-typedef struct {
-  int id;
-  bool enabled;
-  IDE_TEST_TOPOLOGY_TYPE type;
-  TEEIO_TEST_CATEGORY test_category;
-  uint32_t bit_map;
-  IDE_TEST_CONFIGURATION_PRIV_DATA priv_data;
-} IDE_TEST_CONFIGURATION;
-
-typedef struct {
-  int cnt;
-  IDE_TEST_CONFIGURATION configurations[MAX_CONFIGURATION_NUM];
-} IDE_TEST_CONFIGURATIONS;
-
-typedef struct {
-  uint32_t cases_cnt;
-  uint32_t cases_id[MAX_CASE_ID];
-} IDE_TEST_CASE;
-
-typedef struct {
-  IDE_TEST_CASE cases[MAX_TEST_CASE_NUM];
-} IDE_TEST_CASES;
-
-typedef struct {
-  int id;
-  bool enabled;
-  IDE_TEST_TOPOLOGY_TYPE type;
-  int topology_id;
-  int configuration_id;
-  TEEIO_TEST_CATEGORY test_category;
-  IDE_TEST_CASES test_cases;
-} IDE_TEST_SUITE;
-
-typedef struct {
-  int cnt;
-  IDE_TEST_SUITE test_suites[MAX_TEST_SUITE_NUM];
-} IDE_TEST_SUITES;
-
-typedef struct {
-  IDE_TEST_MAIN_CONFIG main_config;
-  IDE_TEST_PORTS_CONFIG ports_config;
-  IDE_TEST_SWITCHES_CONFIG switches_config;
-  IDE_TEST_TOPOLOGYS topologies;
-  IDE_TEST_CONFIGURATIONS configurations;
-  IDE_TEST_SUITES test_suites;
-} IDE_TEST_CONFIG;
 
 /*
  * Definitions of ide_run_test_suite_t/test_group_t/test_case_t
