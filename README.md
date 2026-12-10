@@ -32,6 +32,8 @@ Intel TDX Connect adds “device” to TEE scope. “Device” need to follow st
 
 6. [Test for Key Refresh](./doc/ide_test/IdeKmTestCase/6.KeyRefresh.md)
 
+7. [Test for IDE Stream](./doc/ide_test/IdeKmTestCase/7.IdeStream.md)
+
 #### Test Configuration
 
 1. [Test for Selective IDE](./doc/ide_test/IdeKmTestConfiguration/1.SelectiveIDE.md)
