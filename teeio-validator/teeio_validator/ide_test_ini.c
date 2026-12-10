@@ -37,6 +37,7 @@
 #include "helperlib.h"
 #include "teeio_debug.h"
 #include "ide_test.h"
+#include "industry_standard/spdm.h"
 
 extern uint16_t g_scan_segment;
 extern uint8_t g_scan_bus;
@@ -2478,6 +2479,85 @@ static bool parse_spdm_version(const char *value, uint8_t *spdm_version)
   return true;
 }
 
+typedef struct {
+  const char *name;
+  uint32_t value;
+} teeio_pqc_alg_name_t;
+
+static const teeio_pqc_alg_name_t m_pqc_asym_algo_names[] = {
+  {"ML_DSA_44", SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_44},
+  {"ML_DSA_65", SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_65},
+  {"ML_DSA_87", SPDM_ALGORITHMS_PQC_ASYM_ALGO_ML_DSA_87},
+  {"SLH_DSA_SHA2_128S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_128S},
+  {"SLH_DSA_SHAKE_128S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_128S},
+  {"SLH_DSA_SHA2_128F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_128F},
+  {"SLH_DSA_SHAKE_128F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_128F},
+  {"SLH_DSA_SHA2_192S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_192S},
+  {"SLH_DSA_SHAKE_192S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_192S},
+  {"SLH_DSA_SHA2_192F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_192F},
+  {"SLH_DSA_SHAKE_192F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_192F},
+  {"SLH_DSA_SHA2_256S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_256S},
+  {"SLH_DSA_SHAKE_256S", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_256S},
+  {"SLH_DSA_SHA2_256F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHA2_256F},
+  {"SLH_DSA_SHAKE_256F", SPDM_ALGORITHMS_PQC_ASYM_ALGO_SLH_DSA_SHAKE_256F},
+};
+
+static const teeio_pqc_alg_name_t m_kem_alg_names[] = {
+  {"ML_KEM_512", SPDM_ALGORITHMS_KEM_ALG_ML_KEM_512},
+  {"ML_KEM_768", SPDM_ALGORITHMS_KEM_ALG_ML_KEM_768},
+  {"ML_KEM_1024", SPDM_ALGORITHMS_KEM_ALG_ML_KEM_1024},
+};
+
+static bool parse_pqc_alg_name(const teeio_pqc_alg_name_t *names, size_t count,
+                               const char *name, uint32_t *value)
+{
+  if (strcmp(name, "none") == 0) {
+    *value = 0;
+    return true;
+  }
+  for (size_t i = 0; i < count; i++) {
+    if (strcmp(names[i].name, name) == 0) {
+      *value = names[i].value;
+      return true;
+    }
+  }
+  return false;
+}
+
+static const char *get_pqc_alg_name(const teeio_pqc_alg_name_t *names, size_t count,
+                                    uint32_t value)
+{
+  for (size_t i = 0; i < count; i++) {
+    if (names[i].value == value) {
+      return names[i].name;
+    }
+  }
+  return "none";
+}
+
+bool teeio_parse_pqc_asym_algo(const char *name, uint32_t *pqc_asym_algo)
+{
+  return parse_pqc_alg_name(m_pqc_asym_algo_names,
+                            LIBSPDM_ARRAY_SIZE(m_pqc_asym_algo_names), name, pqc_asym_algo);
+}
+
+bool teeio_parse_kem_alg(const char *name, uint32_t *kem_alg)
+{
+  return parse_pqc_alg_name(m_kem_alg_names, LIBSPDM_ARRAY_SIZE(m_kem_alg_names), name,
+                            kem_alg);
+}
+
+const char *teeio_get_pqc_asym_algo_name(uint32_t pqc_asym_algo)
+{
+  return get_pqc_alg_name(m_pqc_asym_algo_names,
+                          LIBSPDM_ARRAY_SIZE(m_pqc_asym_algo_names), pqc_asym_algo);
+}
+
+const char *teeio_get_kem_alg_name(uint32_t kem_alg)
+{
+  return get_pqc_alg_name(m_kem_alg_names, LIBSPDM_ARRAY_SIZE(m_kem_alg_names), kem_alg);
+}
+
 bool ParseMainSection(void *context, IDE_TEST_CONFIG *test_config)
 {
   char section_name[MAX_SECTION_NAME_LENGTH] = {0};
@@ -2530,6 +2610,36 @@ bool ParseMainSection(void *context, IDE_TEST_CONFIG *test_config)
                    section_name, entry_name, entry_value));
       return false;
     }
+  }
+
+  test_config->main_config.pqc_asym_algo = 0;
+  sprintf(entry_name, "%s", MAIN_SECTION_PQC_ASYM_ALGO);
+  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value) &&
+      !teeio_parse_pqc_asym_algo((const char *)entry_value,
+                                      &test_config->main_config.pqc_asym_algo))
+  {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none, ML_DSA_xx or SLH_DSA_xx. %s\n",
+                 section_name, entry_name, entry_value));
+    return false;
+  }
+
+  test_config->main_config.kem_alg = 0;
+  sprintf(entry_name, "%s", MAIN_SECTION_KEM_ALG);
+  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value) &&
+      !teeio_parse_kem_alg((const char *)entry_value, &test_config->main_config.kem_alg))
+  {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none or ML_KEM_xx. %s\n",
+                 section_name, entry_name, entry_value));
+    return false;
+  }
+
+  if ((test_config->main_config.pqc_asym_algo != 0 || test_config->main_config.kem_alg != 0) &&
+      test_config->main_config.spdm_version != TEEIO_SPDM_VERSION_AUTO &&
+      test_config->main_config.spdm_version < 0x14)
+  {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s and %s require spdm_version auto or 1.4\n",
+                 section_name, MAIN_SECTION_PQC_ASYM_ALGO, MAIN_SECTION_KEM_ALG));
+    return false;
   }
 
   return true;
@@ -2652,6 +2762,10 @@ void dump_test_config(IDE_TEST_CONFIG *test_config)
     TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  spdm_version=%u.%u\n",
                  main_config->spdm_version >> 4, main_config->spdm_version & 0x0f));
   }
+  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  pqc_asym_algo=%s\n",
+               teeio_get_pqc_asym_algo_name(main_config->pqc_asym_algo)));
+  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  kem_alg=%s\n",
+               teeio_get_kem_alg_name(main_config->kem_alg)));
   TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "\n"));
 
   IDE_TEST_PORTS_CONFIG *ports = &test_config->ports_config;

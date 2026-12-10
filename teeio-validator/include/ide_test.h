@@ -73,6 +73,8 @@
 #define MAIN_SECTION_PCI_LOG "pci_log"
 #define MAIN_SECTION_SPDM_VERSION "spdm_version"
 #define TEEIO_SPDM_VERSION_AUTO 0
+#define MAIN_SECTION_PQC_ASYM_ALGO "pqc_asym_algo"
+#define MAIN_SECTION_KEM_ALG "kem_alg"
 
 #define PORTS_SECTION "Ports"
 #define TOPOLOGY_SECTION "Topology_%d"
@@ -195,7 +197,17 @@ typedef struct
   bool wo_tdisp;
   bool pcap_enable;
   uint8_t spdm_version;
+  uint32_t pqc_asym_algo;
+  uint32_t kem_alg;
 } IDE_TEST_MAIN_CONFIG;
+
+/**
+ * map PQC algorithm names used in ide_test.ini to SPDM values; "none" maps to 0
+ */
+bool teeio_parse_pqc_asym_algo(const char *name, uint32_t *pqc_asym_algo);
+bool teeio_parse_kem_alg(const char *name, uint32_t *kem_alg);
+const char *teeio_get_pqc_asym_algo_name(uint32_t pqc_asym_algo);
+const char *teeio_get_kem_alg_name(uint32_t kem_alg);
 
 typedef struct {
   IDE_TEST_STREAM_TYPE type;
