@@ -138,7 +138,7 @@ void *spdm_init_client(void)
   libspdm_register_device_buffer_func(
     spdm_context,
     LIBSPDM_SENDER_BUFFER_SIZE,
-    LIBSPDM_RECEIVER_BUFFER_SIZE,
+    LIBSPDM_CONFORMANCE_RECEIVER_BUFFER_SIZE,
     spdm_device_acquire_sender_buffer,
     spdm_device_release_sender_buffer,
     spdm_device_acquire_receiver_buffer,
