@@ -97,6 +97,7 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
                             ide_reg_block, &ide_reg_block_count);
   if (LIBSPDM_STATUS_IS_ERROR(status)) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_query failed with status=0x%x\n", status));
+    teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_query failed with status=0x%x", status);
     return false;
   }
   TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "pci_ide_km_query result: port_index=%d dev_func=0x%x bus=0x%x segment=0x%x max_port_index=%d\n",
@@ -116,6 +117,7 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
                                 ide_reg_block, &ide_reg_block_count);
       if (LIBSPDM_STATUS_IS_ERROR(status)) {
         TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pci_ide_km_query failed with status=0x%x\n", status));
+        teeio_record_error(TEEIO_STATUS_IDE_KM_ERROR, "pci_ide_km_query failed with status=0x%x", status);
         return false;
       }
       TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "pci_ide_km_query result: port_index=%d dev_func=0x%x bus=0x%x segment=0x%x max_port_index=%d\n",
