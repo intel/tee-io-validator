@@ -82,6 +82,9 @@ static bool gen_teeio_spdm_test_case_from_responder_test_case(
 
   common_test_case_t* ptr_responder = responder_spdm_test_case;
   while(ptr_responder->case_id != COMMON_TEST_ID_END) {
+    if(ptr_responder->case_id > max_val) {
+      max_val = ptr_responder->case_id;
+    }
     i++;
     ptr_responder = responder_spdm_test_case + i;
   }
@@ -91,22 +94,21 @@ static bool gen_teeio_spdm_test_case_from_responder_test_case(
     return false;
   }
 
-  ide_test_case_funcs_t* teeio_tc_funcs = (ide_test_case_funcs_t*)malloc(sizeof(ide_test_case_funcs_t) * i);
-  memset(teeio_tc_funcs, 0, sizeof(ide_test_case_funcs_t) * i);
+  // The case ids of the responder tests are not contiguous. The array is indexed by
+  // (case_id - 1), like the other test libraries, so the id in ide_test.ini selects the
+  // test that records the assertions with the same id.
+  ide_test_case_funcs_t* teeio_tc_funcs = (ide_test_case_funcs_t*)malloc(sizeof(ide_test_case_funcs_t) * max_val);
+  memset(teeio_tc_funcs, 0, sizeof(ide_test_case_funcs_t) * max_val);
 
   i = 0;
   ptr_responder = responder_spdm_test_case;
 
   while(ptr_responder->case_id != COMMON_TEST_ID_END) {
-    ide_test_case_funcs_t* ptr_teeio = teeio_tc_funcs + i;
+    ide_test_case_funcs_t* ptr_teeio = teeio_tc_funcs + (ptr_responder->case_id - 1);
     ptr_teeio->config_check_required = false;
     ptr_teeio->run = ptr_responder->case_func;
     ptr_teeio->setup = ptr_responder->case_setup_func;
     ptr_teeio->teardown = ptr_responder->case_teardown_func;
-
-    if(ptr_responder->case_id > max_val) {
-      max_val = ptr_responder->case_id;     
-    }
 
     if(buf_offset + strlen(buf) + 4 + 1 > sizeof(buf)) {
       TEEIO_ASSERT(false);
