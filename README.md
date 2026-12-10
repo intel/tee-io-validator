@@ -10,6 +10,8 @@ Intel TDX Connect adds “device” to TEE scope. “Device” need to follow st
 
 [TEE-IO Device Validation Utility Usage](./doc/teeio_validator_usage.md)
 
+[TEE-IO Device Validation Library](./doc/teeio_validator_library.md)
+
 [ide_test.ini spec](./doc/ide_test_ini.md)
 
 [FAQ](./doc/faq.md)
