@@ -140,6 +140,7 @@ TestSuite_1 (cxl-ide) - pass: 11, fail: 0
     TestGroup (GetKey) - pass: 5, fail: 0
       TestCase GetKey.1: pass (pass: 5, fail: 0)
 ```
+The example above does not show the durations. The TestSuite, TestGroup and TestCase result lines also end with the durations of the test phases in square brackets, for example `[setup: 301.552 ms, run: 120.087 ms, teardown: 202.905 ms, total: 625.021 ms]`. Refer to [Test timing](./teeio_validator_usage.md#test-timing).
 
 ### Where to check the ouput log?
 TEE-IO Device Validation Utility prints information and debug log in both console and **teeio_log_\<timestamp\>.txt** (e.g. teeio_log_2024-04-17_21-23-38.txt). Refer to [Issue#30](https://github.com/intel/tee-io-validator/issues/30#issuecomment-2046467274)
