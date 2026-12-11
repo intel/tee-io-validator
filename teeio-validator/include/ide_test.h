@@ -73,8 +73,8 @@
 #define MAIN_SECTION_PCI_LOG "pci_log"
 #define MAIN_SECTION_SPDM_VERSION "spdm_version"
 #define TEEIO_SPDM_VERSION_AUTO 0
-#define MAIN_SECTION_PQC_ASYM_ALGO "pqc_asym_algo"
-#define MAIN_SECTION_KEM_ALG "kem_alg"
+#define MAIN_SECTION_PQC_ASYM_ALGO_OVERRIDE "pqc_asym_algo_override"
+#define MAIN_SECTION_KEM_ALG_OVERRIDE "kem_alg_override"
 
 #define PORTS_SECTION "Ports"
 #define TOPOLOGY_SECTION "Topology_%d"
@@ -197,8 +197,11 @@ typedef struct
   bool wo_tdisp;
   bool pcap_enable;
   uint8_t spdm_version;
-  uint32_t pqc_asym_algo;
-  uint32_t kem_alg;
+  // an override is applied only if it is set in the INI file
+  bool pqc_asym_algo_override_set;
+  uint32_t pqc_asym_algo_override;
+  bool kem_alg_override_set;
+  uint32_t kem_alg_override;
 } IDE_TEST_MAIN_CONFIG;
 
 /**

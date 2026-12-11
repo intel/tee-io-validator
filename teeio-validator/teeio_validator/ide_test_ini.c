@@ -2673,33 +2673,44 @@ bool ParseMainSection(void *context, IDE_TEST_CONFIG *test_config)
     }
   }
 
-  test_config->main_config.pqc_asym_algo = 0;
-  sprintf(entry_name, "%s", MAIN_SECTION_PQC_ASYM_ALGO);
-  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value) &&
-      !teeio_parse_pqc_asym_algo((const char *)entry_value,
-                                      &test_config->main_config.pqc_asym_algo))
+  test_config->main_config.pqc_asym_algo_override_set = false;
+  test_config->main_config.pqc_asym_algo_override = 0;
+  sprintf(entry_name, "%s", MAIN_SECTION_PQC_ASYM_ALGO_OVERRIDE);
+  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value))
   {
-    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none, ML_DSA_xx or SLH_DSA_xx. %s\n",
-                 section_name, entry_name, entry_value));
-    return false;
+    if (!teeio_parse_pqc_asym_algo((const char *)entry_value,
+                                   &test_config->main_config.pqc_asym_algo_override))
+    {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none, ML_DSA_xx or SLH_DSA_xx. %s\n",
+                   section_name, entry_name, entry_value));
+      return false;
+    }
+    test_config->main_config.pqc_asym_algo_override_set = true;
   }
 
-  test_config->main_config.kem_alg = 0;
-  sprintf(entry_name, "%s", MAIN_SECTION_KEM_ALG);
-  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value) &&
-      !teeio_parse_kem_alg((const char *)entry_value, &test_config->main_config.kem_alg))
+  test_config->main_config.kem_alg_override_set = false;
+  test_config->main_config.kem_alg_override = 0;
+  sprintf(entry_name, "%s", MAIN_SECTION_KEM_ALG_OVERRIDE);
+  if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value))
   {
-    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none or ML_KEM_xx. %s\n",
-                 section_name, entry_name, entry_value));
-    return false;
+    if (!teeio_parse_kem_alg((const char *)entry_value,
+                             &test_config->main_config.kem_alg_override))
+    {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s shall be none or ML_KEM_xx. %s\n",
+                   section_name, entry_name, entry_value));
+      return false;
+    }
+    test_config->main_config.kem_alg_override_set = true;
   }
 
-  if ((test_config->main_config.pqc_asym_algo != 0 || test_config->main_config.kem_alg != 0) &&
+  if ((test_config->main_config.pqc_asym_algo_override != 0 ||
+       test_config->main_config.kem_alg_override != 0) &&
       test_config->main_config.spdm_version != TEEIO_SPDM_VERSION_AUTO &&
       test_config->main_config.spdm_version < 0x14)
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] %s and %s require spdm_version auto or 1.4\n",
-                 section_name, MAIN_SECTION_PQC_ASYM_ALGO, MAIN_SECTION_KEM_ALG));
+                 section_name, MAIN_SECTION_PQC_ASYM_ALGO_OVERRIDE,
+                 MAIN_SECTION_KEM_ALG_OVERRIDE));
     return false;
   }
 
@@ -2823,10 +2834,12 @@ void dump_test_config(IDE_TEST_CONFIG *test_config)
     TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  spdm_version=%u.%u\n",
                  main_config->spdm_version >> 4, main_config->spdm_version & 0x0f));
   }
-  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  pqc_asym_algo=%s\n",
-               teeio_get_pqc_asym_algo_name(main_config->pqc_asym_algo)));
-  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  kem_alg=%s\n",
-               teeio_get_kem_alg_name(main_config->kem_alg)));
+  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  pqc_asym_algo_override=%s\n",
+               main_config->pqc_asym_algo_override_set ?
+               teeio_get_pqc_asym_algo_name(main_config->pqc_asym_algo_override) : "not set"));
+  TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "  kem_alg_override=%s\n",
+               main_config->kem_alg_override_set ?
+               teeio_get_kem_alg_name(main_config->kem_alg_override) : "not set"));
   TEEIO_DEBUG((TEEIO_DEBUG_VERBOSE, "\n"));
 
   IDE_TEST_PORTS_CONFIG *ports = &test_config->ports_config;
