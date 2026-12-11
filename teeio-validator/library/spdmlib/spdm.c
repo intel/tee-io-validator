@@ -8,12 +8,16 @@
 #include "teeio_spdmlib.h"
 #include "hal/library/cryptlib.h"
 #include "library/spdm_crypt_lib.h"
+#include "industry_standard/pcidoe.h"
 
 void *m_spdm_context;
 void *m_scratch_buffer;
 static uint8_t m_requested_spdm_version;
+static bool m_pqc_asym_algo_set;
 static uint32_t m_pqc_asym_algo;
+static bool m_kem_alg_set;
 static uint32_t m_kem_alg;
+static bool m_pqc_override_on_send;
 
 typedef struct {
     uint32_t pqc_asym_algo;
@@ -206,34 +210,94 @@ bool teeio_spdm_is_kem_alg_supported(uint32_t kem_alg)
     return true;
 }
 
-void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg)
+void teeio_spdm_set_pqc_algorithm_overrides(bool pqc_asym_algo_set, uint32_t pqc_asym_algo,
+                                            bool kem_alg_set, uint32_t kem_alg)
 {
+    m_pqc_asym_algo_set = pqc_asym_algo_set;
     m_pqc_asym_algo = pqc_asym_algo;
+    m_kem_alg_set = kem_alg_set;
     m_kem_alg = kem_alg;
+}
+
+/* pqc_asym_algo_override also sets the algorithm of the requester signature in mutual
+ * authentication. */
+static bool teeio_spdm_set_pqc_overrides(void *spdm_context)
+{
+    libspdm_data_parameter_t parameter;
+
+    libspdm_zero_mem(&parameter, sizeof(parameter));
+    parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
+    if (m_pqc_asym_algo_set &&
+        (LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_PQC_ASYM_ALGO,
+                                                  &parameter, &m_pqc_asym_algo,
+                                                  sizeof(m_pqc_asym_algo))) ||
+         LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context,
+                                                  LIBSPDM_DATA_REQ_PQC_ASYM_ALG,
+                                                  &parameter, &m_pqc_asym_algo,
+                                                  sizeof(m_pqc_asym_algo))))) {
+        return false;
+    }
+    if (m_kem_alg_set &&
+        LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_KEM_ALG,
+                                                 &parameter, &m_kem_alg, sizeof(m_kem_alg)))) {
+        return false;
+    }
+
+    return true;
 }
 
 bool teeio_spdm_apply_pqc_algorithms(void *spdm_context)
 {
-    libspdm_data_parameter_t parameter;
-
-    if (m_pqc_asym_algo == 0 && m_kem_alg == 0) {
+    if (!m_pqc_asym_algo_set && !m_kem_alg_set) {
         return true;
     }
 
-    libspdm_zero_mem(&parameter, sizeof(parameter));
-    parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
-    if (LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_PQC_ASYM_ALGO,
-                                                 &parameter, &m_pqc_asym_algo,
-                                                 sizeof(m_pqc_asym_algo))) ||
-        LIBSPDM_STATUS_IS_ERROR(libspdm_set_data(spdm_context, LIBSPDM_DATA_KEM_ALG,
-                                                 &parameter, &m_kem_alg, sizeof(m_kem_alg)))) {
-        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to request the PQC algorithms\n"));
+    if (!teeio_spdm_set_pqc_overrides(spdm_context)) {
+        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to override the PQC algorithms\n"));
         return false;
     }
-    TEEIO_DEBUG((TEEIO_DEBUG_INFO,
-                 "Requested PQC algorithms: pqc_asym_algo=0x%08x, kem_alg=0x%08x\n",
-                 m_pqc_asym_algo, m_kem_alg));
+    if (m_pqc_asym_algo_set) {
+        TEEIO_DEBUG((TEEIO_DEBUG_INFO, "PQC algorithm override: pqc_asym_algo=0x%08x\n",
+                     m_pqc_asym_algo));
+    }
+    if (m_kem_alg_set) {
+        TEEIO_DEBUG((TEEIO_DEBUG_INFO, "PQC algorithm override: kem_alg=0x%08x\n",
+                     m_kem_alg));
+    }
     return true;
+}
+
+void teeio_spdm_set_pqc_override_on_send(bool enable)
+{
+    m_pqc_override_on_send = enable;
+}
+
+/*
+ * The setup of an SPDM conformance test case can replace the requester algorithms before
+ * it starts the connection. libspdm reads them when it builds NEGOTIATE_ALGORITHMS, after
+ * GET_VERSION. So the overrides are applied again when GET_VERSION is sent.
+ */
+void teeio_spdm_pqc_override_on_send(void *spdm_context, size_t doe_message_size,
+                                     const void *doe_message)
+{
+    const pci_doe_data_object_header_t *doe_header = doe_message;
+    const spdm_message_header_t *spdm_header;
+
+    if (!m_pqc_override_on_send || (!m_pqc_asym_algo_set && !m_kem_alg_set) ||
+        spdm_context == NULL || doe_message == NULL ||
+        doe_message_size < sizeof(*doe_header) + sizeof(*spdm_header)) {
+        return;
+    }
+
+    spdm_header = (const spdm_message_header_t *)(doe_header + 1);
+    if (doe_header->data_object_type != PCI_DOE_DATA_OBJECT_TYPE_SPDM ||
+        spdm_header->request_response_code != SPDM_GET_VERSION) {
+        return;
+    }
+
+    if (!teeio_spdm_set_pqc_overrides(spdm_context)) {
+        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to override the PQC algorithms\n"));
+    }
 }
 
 void *spdm_client_init(void)

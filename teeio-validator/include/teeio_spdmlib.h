@@ -51,14 +51,30 @@ bool teeio_spdm_is_pqc_asym_algo_supported(uint32_t pqc_asym_algo);
 bool teeio_spdm_is_kem_alg_supported(uint32_t kem_alg);
 
 /**
- * configure the PQC algorithms offered in SPDM conformance tests (0 = not offered)
+ * configure the PQC algorithm overrides of SPDM conformance tests (0 = not offered).
+ * An override that is not set leaves the algorithms of the test case setup unchanged.
  */
-void teeio_spdm_set_pqc_algorithms(uint32_t pqc_asym_algo, uint32_t kem_alg);
+void teeio_spdm_set_pqc_algorithm_overrides(bool pqc_asym_algo_set, uint32_t pqc_asym_algo,
+                                            bool kem_alg_set, uint32_t kem_alg);
 
 /**
- * apply the configured PQC algorithms to a client context
+ * apply the PQC algorithm overrides to a client context
  */
 bool teeio_spdm_apply_pqc_algorithms(void *spdm_context);
+
+/**
+ * enable the PQC algorithm overrides for an SPDM conformance test case.
+ * The test case setup can replace the requester algorithms, so the overrides are
+ * applied again when GET_VERSION is sent.
+ */
+void teeio_spdm_set_pqc_override_on_send(bool enable);
+
+/**
+ * called before an SPDM message is sent. It applies the PQC algorithm overrides when
+ * GET_VERSION is sent and teeio_spdm_set_pqc_override_on_send(true) is active.
+ */
+void teeio_spdm_pqc_override_on_send(void *spdm_context, size_t doe_message_size,
+                                     const void *doe_message);
 
 /**
  * setup spdm connection

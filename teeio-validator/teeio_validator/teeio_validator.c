@@ -115,20 +115,22 @@ int main(int argc, char *argv[])
     g_libspdm_log = ide_test_config.main_config.libspdm_log;
     g_doe_log = ide_test_config.main_config.doe_log;
     teeio_spdm_set_version(ide_test_config.main_config.spdm_version);
-    if(ide_test_config.main_config.pqc_asym_algo != 0 &&
-       !teeio_spdm_is_pqc_asym_algo_supported(ide_test_config.main_config.pqc_asym_algo)) {
-        TEEIO_PRINT(("pqc_asym_algo %s is not supported by the libspdm configuration or the crypto backend.\n",
-                     teeio_get_pqc_asym_algo_name(ide_test_config.main_config.pqc_asym_algo)));
+    if(ide_test_config.main_config.pqc_asym_algo_override != 0 &&
+       !teeio_spdm_is_pqc_asym_algo_supported(ide_test_config.main_config.pqc_asym_algo_override)) {
+        TEEIO_PRINT(("pqc_asym_algo_override %s is not supported by the libspdm configuration or the crypto backend.\n",
+                     teeio_get_pqc_asym_algo_name(ide_test_config.main_config.pqc_asym_algo_override)));
         goto MainDone;
     }
-    if(ide_test_config.main_config.kem_alg != 0 &&
-       !teeio_spdm_is_kem_alg_supported(ide_test_config.main_config.kem_alg)) {
-        TEEIO_PRINT(("kem_alg %s is not supported by the libspdm configuration or the crypto backend.\n",
-                     teeio_get_kem_alg_name(ide_test_config.main_config.kem_alg)));
+    if(ide_test_config.main_config.kem_alg_override != 0 &&
+       !teeio_spdm_is_kem_alg_supported(ide_test_config.main_config.kem_alg_override)) {
+        TEEIO_PRINT(("kem_alg_override %s is not supported by the libspdm configuration or the crypto backend.\n",
+                     teeio_get_kem_alg_name(ide_test_config.main_config.kem_alg_override)));
         goto MainDone;
     }
-    teeio_spdm_set_pqc_algorithms(ide_test_config.main_config.pqc_asym_algo,
-                                  ide_test_config.main_config.kem_alg);
+    teeio_spdm_set_pqc_algorithm_overrides(ide_test_config.main_config.pqc_asym_algo_override_set,
+                                           ide_test_config.main_config.pqc_asym_algo_override,
+                                           ide_test_config.main_config.kem_alg_override_set,
+                                           ide_test_config.main_config.kem_alg_override);
 
     if(debug_level == TEEIO_DEBUG_NUM) {
         g_debug_level = ide_test_config.main_config.debug_level;
