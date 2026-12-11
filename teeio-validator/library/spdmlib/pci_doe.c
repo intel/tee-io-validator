@@ -43,7 +43,7 @@ uint8_t m_pci_doe_data_object_type[] = {
 
 
 bool m_send_receive_buffer_acquired = false;
-uint8_t m_send_receive_buffer[LIBSPDM_RECEIVER_BUFFER_SIZE];
+uint8_t m_send_receive_buffer[LIBSPDM_CONFORMANCE_RECEIVER_BUFFER_SIZE];
 size_t m_send_receive_buffer_size;
 
 #define TEEIO_DOE_DEBUG(expression) \
