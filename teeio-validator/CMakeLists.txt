@@ -37,6 +37,13 @@ SET(TEEIO_VALIDATOR_LIB_DIR ${PROJECT_SOURCE_DIR}/library)
 set(SPDM_RESPONDER_VALIDATOR_DIR ${PROJECT_SOURCE_DIR}/../spdm-emu/SPDM-Responder-Validator)
 set(COMMON_TEST_FRAMEWORK_DIR ${PROJECT_SOURCE_DIR}/../spdm-emu/SPDM-Responder-Validator/common_test_framework)
 
+# The libspdm libraries expect the parent project to add these include directories,
+# as the top-level CMakeLists.txt of libspdm and spdm-emu do.
+INCLUDE_DIRECTORIES(
+    ${LIBSPDM_DIR}/include
+    ${LIBSPDM_DIR}/os_stub/include
+)
+
 #
 # OpenSSL specific compiled libraries.
 #
