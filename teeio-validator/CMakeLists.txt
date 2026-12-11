@@ -37,6 +37,13 @@ SET(TEEIO_VALIDATOR_LIB_DIR ${PROJECT_SOURCE_DIR}/library)
 set(SPDM_RESPONDER_VALIDATOR_DIR ${PROJECT_SOURCE_DIR}/../spdm-emu/SPDM-Responder-Validator)
 set(COMMON_TEST_FRAMEWORK_DIR ${PROJECT_SOURCE_DIR}/../spdm-emu/SPDM-Responder-Validator/common_test_framework)
 
+# The libspdm libraries expect the parent project to add these include directories,
+# as the top-level CMakeLists.txt of libspdm and spdm-emu do.
+INCLUDE_DIRECTORIES(
+    ${LIBSPDM_DIR}/include
+    ${LIBSPDM_DIR}/os_stub/include
+)
+
 #
 # OpenSSL specific compiled libraries.
 #
@@ -247,7 +254,12 @@ ADD_COMPILE_OPTIONS(-DLIBSPDM_CONFIG="${PROJECT_SOURCE_DIR}/include/spdm_lib_con
         if(CRYPTO STREQUAL "mbedtls")
             ADD_SUBDIRECTORY(${LIBSPDM_DIR}/os_stub/mbedtlslib out/mbedtlslib.lib)
         elseif(CRYPTO STREQUAL "openssl")
+            # libspdm builds OpenSSL as a shared library unless TOOLCHAIN is NONE. The
+            # teeio-validator executables are linked with -static, so they need libcrypto.a.
+            SET(TEEIO_TOOLCHAIN ${TOOLCHAIN})
+            SET(TOOLCHAIN NONE)
             ADD_SUBDIRECTORY(${LIBSPDM_DIR}/os_stub/openssllib out/openssllib.lib)
+            SET(TOOLCHAIN ${TEEIO_TOOLCHAIN})
         endif()
     endif()
 
