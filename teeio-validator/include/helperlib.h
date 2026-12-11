@@ -87,6 +87,15 @@ bool get_uint32_array_from_string(uint32_t* array, uint32_t* array_size, const c
 // get the max value from uint32_t array
 uint32_t get_max_from_uint32_array(uint32_t* array, uint32_t size);
 
+// Timing helpers for performance measurement.
+// Get the current timestamp in microseconds. Returns 0 on failure.
+uint64_t teeio_get_timestamp_us(void);
+// Get the microseconds elapsed since start_us (from teeio_get_timestamp_us).
+// Returns 0 if the clock went backwards.
+uint64_t teeio_get_elapsed_us(uint64_t start_us);
+// Add one duration to the accumulated stats (count, total, min and max).
+void teeio_time_stats_add(teeio_time_stats_t *stats, uint64_t elapsed_us);
+
 // dump key/iv stored in IDE-KM KEY_PROG message.
 // Refer to PCIe Spec 6.1 Figure 6-57
 void dump_key_iv_in_key_prog(const uint32_t *key, int key_dw_size, const uint32_t *iv, int iv_dw_size);
