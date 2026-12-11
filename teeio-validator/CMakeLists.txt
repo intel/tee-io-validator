@@ -254,7 +254,12 @@ ADD_COMPILE_OPTIONS(-DLIBSPDM_CONFIG="${PROJECT_SOURCE_DIR}/include/spdm_lib_con
         if(CRYPTO STREQUAL "mbedtls")
             ADD_SUBDIRECTORY(${LIBSPDM_DIR}/os_stub/mbedtlslib out/mbedtlslib.lib)
         elseif(CRYPTO STREQUAL "openssl")
+            # libspdm builds OpenSSL as a shared library unless TOOLCHAIN is NONE. The
+            # teeio-validator executables are linked with -static, so they need libcrypto.a.
+            SET(TEEIO_TOOLCHAIN ${TOOLCHAIN})
+            SET(TOOLCHAIN NONE)
             ADD_SUBDIRECTORY(${LIBSPDM_DIR}/os_stub/openssllib out/openssllib.lib)
+            SET(TOOLCHAIN ${TEEIO_TOOLCHAIN})
         endif()
     endif()
 
