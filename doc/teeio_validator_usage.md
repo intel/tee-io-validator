@@ -55,6 +55,8 @@ Refer to [ide_test_ini.md](../doc/ide_test_ini.md) for detailed description of .
 ./teeio_validator -f pcie_ide.ini
 ```
 
+```Test.IdeStream``` is described in [6.IdeStream.md](./ide_test/IdeKmTestCase/6.IdeStream.md).
+
 ## Run CXL-IDE Stream cases
 **Step1** Prepare the cxl_ide.ini.
 
@@ -74,6 +76,8 @@ Refer to [ide_test_ini.md](../doc/ide_test_ini.md) for detailed description of .
 # Run cases in [TestSuite_1] in cxl_ide.ini.
 ./teeio_validator -f cxl_ide.ini
 ```
+
+```Test.IdeStream``` is described in [6.CxlIdeStream.md](./cxl_ide_test/CxlIdeKmTestCase/6.CxlIdeStream.md).
 
 ## Run SPDM test cases
 **Step1** Prepare the spdm_test.ini.
