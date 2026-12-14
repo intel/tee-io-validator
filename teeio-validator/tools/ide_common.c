@@ -133,7 +133,7 @@ bool scan_open_devices_in_top(IDE_TEST_CONFIG *test_config, int top_id, DEVCIES_
         // upper_port is in a device
         upper_port_context = (ide_common_test_port_context_t *)malloc(sizeof(ide_common_test_port_context_t));
         memset(upper_port_context, 0, sizeof(ide_common_test_port_context_t));
-        upper_port_context->port = root_port;
+        upper_port_context->port = upper_port;
         if (!open_dev_port(upper_port_context))
         {
             goto ScanOpenDevicesFail;
@@ -162,10 +162,10 @@ bool scan_open_devices_in_top(IDE_TEST_CONFIG *test_config, int top_id, DEVCIES_
     return true;
 
 ScanOpenDevicesFail:
+    if (upper_port_context && upper_port_context != root_port_context)
+        free(upper_port_context);
     if (root_port_context)
         free(root_port_context);
-    if (upper_port_context && upper_port != root_port)
-        free(upper_port);
     if (lower_port_context)
         free(lower_port_context);
 
