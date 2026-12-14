@@ -37,6 +37,8 @@ If you find anything missing or incorrect in the FAQ, feel free to create an iss
 
 - [How to enable doe log?](#how-to-enable-doe-log)
 
+- [What is the recommended setup for debugging?](#what-is-the-recommended-setup-for-debugging)
+
 - [How to do KeyRefresh stress test?](#how-to-do-keyrefresh-stress-test)
 
 - [How to run traffic in IDE Stream?](#how-to-run-traffic-in-ide-stream)
@@ -101,7 +103,8 @@ It is similar with Link IDE accroding to 7.9.26.5.3 Selective IDE Stream Status 
 - Check if the ide_test.ini is correctly set. Refer to [ide_test.ini](./ide_test_ini.md) for detailed information.
 - Check if the devices are correctly connected. Use **lspci -t** to list the PCIe device tree.
 - Check if the devices has enabled DiceTcbInfo. If it does, refer to [How to support DiceTcbInfo extension?](#how-to-support-dicetcbinfo-extension).
-- Set "**debug_level=info**" in ide_test.ini and run **TEE-IO Device Validtion Utility** again. Then check the output log to see what happened.
+- Set "**debug_level=info**" in ide_test.ini and run **TEE-IO Device Validtion Utility** again. Then check the output log to see what happened. If that is not enough, refer to [What is the recommended setup for debugging?](#what-is-the-recommended-setup-for-debugging).
+- Look up the error message in [troubleshooting](./troubleshooting.md).
 - If all above cannot solve the problem, refer to [What should I do if some issue is found?](#what-should-i-do-if-some-issue-is-found). Remeber to provide the **ide_test.ini/command line/logs** to help us to investigate the issue.
 
 ### Where can I find solutions to common problems?
@@ -189,6 +192,25 @@ pci_log=1
 ```
 
 See also [Issue#94](https://github.com/intel/tee-io-validator/issues/94#issuecomment-2192973993).
+
+### What is the recommended setup for debugging?
+For a full debug run, use this `[Main]` section in ide_test.ini:
+```ini
+[Main]
+debug_level=verbose
+libspdm_log=1
+doe_log=1
+pcap_enable=1
+```
+
+Recommended steps:
+1. Start with `debug_level=info` (or `-l info`). Many failure reasons are printed only at `info`, e.g. why a test group setup failed (`... failed at test_group->setup().`) or why a test case was skipped (`... setup failed. So skipped.`). See [How to set debug level?](#how-to-set-debug-level).
+2. Only if that is not enough, switch to `verbose` and add `libspdm_log=1` and `doe_log=1`. The log gets big with them. See [How to enable spdm log?](#how-to-enable-spdm-log) and [How to enable doe log?](#how-to-enable-doe-log).
+3. Set `pcap_enable=1` to capture every DOE message that is sent and received in **teeio_pcap_\<timestamp\>.pcap** in the current directory.
+4. Use `lside -f ide_test.ini -t <top_id>` to list the IDE registers of the ports in a topology. Use `setide -f ide_test.ini -t <top_id> -c` to clear them, e.g. after a run that stopped in the middle.
+5. Use `-k` only for debugging. With `-k`, the tool programs a fixed IDE key instead of a random one when it sets up a PCIe IDE or CXL-IDE stream: every key byte is `0x11` for the TX direction and `0x22` for the RX direction. For CXL-IDE, `-k` also uses the default IV and does not get the key from the device with CXL GET_KEY. Test cases that generate their own keys, e.g. some KeyProg cases, still use random keys.
+
+For the information to attach to an issue report, refer to [General debugging tips](./troubleshooting.md#general-debugging-tips).
 
 ### How to do KeyRefresh stress test?
 TEE-IO Device Validation Utility provides the stress test feature for KeyRefresh. Refer to [Issue#254](https://github.com/intel/tee-io-validator/issues/254#issuecomment-2722989688)
