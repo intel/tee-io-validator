@@ -71,13 +71,13 @@ For general questions refer to the [FAQ](./faq.md). If your problem is not liste
 ## General debugging tips
 
 1. Raise the debug level. Set `debug_level=info` (or `verbose`) in the `[Main]` section of the ini file, or use `-l info` on the command line. The command line option overrides the ini file. An unknown value silently falls back to `warn`. Many failure reasons, for example why a test group setup failed, are printed only at `info` level. Refer to [How to set debug level?](./faq.md#how-to-set-debug-level).
-2. Enable the protocol logs. Set `libspdm_log=1` for libspdm messages and `doe_log=1` for DOE mailbox traffic. Refer to [How to enable spdm log?](./faq.md#how-to-enable-spdm-log) and [How to enable doe log?](./faq.md#how-to-enable-doe-log). `pcap_enable=1` writes the DOE traffic to `teeio_pcap_<timestamp>.pcap` in the current directory.
+2. Enable the protocol logs. Set `libspdm_log=1` for libspdm messages and `doe_log=1` for DOE mailbox traffic. Refer to [How to enable spdm log?](./faq.md#how-to-enable-spdm-log) and [How to enable doe log?](./faq.md#how-to-enable-doe-log). `pcap_enable=1` writes the DOE traffic to `teeio_pcap_<timestamp>.pcap` in the current directory. For a ready-to-use `[Main]` section, refer to [What is the recommended setup for debugging?](./faq.md#what-is-the-recommended-setup-for-debugging).
 3. Find the log. The tool writes everything it prints to `teeio_log_<timestamp>.txt` in the current directory. Refer to [Where to check the ouput log?](./faq.md#where-to-check-the-ouput-log).
 4. Read the test result. A failure in a test group setup is shown as `TestGroup (<name>) - setup fail <reason>` in the detailed results. Refer to [How I know if the test is pass or fail?](./faq.md#how-i-know-if-the-test-is-pass-or-fail).
 5. Check the IDE registers. `lside -f <ini> -t <top_id>` lists the IDE registers of the ports in a topology. `setide -f <ini> -t <top_id> -c` clears them. Both tools are built together with `teeio_validator` (see [Build binaries](./teeio_validator_build.md#build-binaries)).
 6. Go through the checklist in [What I should do if I find test fail?](./faq.md#what-i-should-do-if-i-find-test-fail).
 7. Collect this information for an issue report:
-   - the full command line (it is the first line of the log),
+   - the full command line (it is the second line of the log, after the tool version),
    - the `ide_test.ini` file,
    - the full `teeio_log_<timestamp>.txt` with `debug_level=verbose`, `libspdm_log=1` and `doe_log=1`,
    - the output of `lspci -vvv` (as root) and `lspci -t`,
