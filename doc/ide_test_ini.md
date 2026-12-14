@@ -68,17 +68,18 @@ Settings of **Topology** / **Configuration** / **TestSuite** are different.
 - [CXL-TSP Section settings](#cxl-tsp-section-settings)
 - [SPDM Section settings](#spdm-section-settings)
 - [MULTI-IDE Section settings](#multi-ide-section-settings)
+- [Peer to peer topology](#peer-to-peer-topology)
 
 ### PCIE-IDE Section settings
 [Topology_x]
 |Entry|Value|Default|Mandatory|Comment|
 |------|------|------|------|------|
 |type|string||M|available values are: **selective_ide, link_ide, selective_and_link_ide**|
-|connection|string||M|available values are: **direct, switch**|
+|connection|string||M|available values are: **direct, switch, peer2peer**. peer2peer requires type **selective_ide**|
 |segment|hex||M|The segment which rootport is connected to. For example 0x0000|
 |bus|hex||M|The bus which rootport is connected to. For example 0x1a|
-|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2|
-|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is only available in the connection of peer2peer**|
+|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2. <br/>In peer2peer it ends at the stream partner. See [Peer to peer topology](#peer-to-peer-topology)|
+|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is mandatory in the connection of peer2peer and invalid in the other connections. It ends at the device under test**|
 |stream_id|number|0|O|it shall be in [0, 255]. Decimal (for example 16) or hex with the 0x prefix (for example 0x10) is accepted|
 
 [Configration_x]
@@ -181,12 +182,12 @@ Settings of **Topology** / **Configuration** / **TestSuite** are different.
 [Topology_x]
 |Entry|Value|Default|Mandatory|Comment|
 |------|------|------|------|------|
-|type|string||M|must be **link_ide**|
-|connection|string||M|available values are: **direct, switch**|
+|type|string||M|must be **link_ide**. A peer2peer topology must be **selective_ide**|
+|connection|string||M|available values are: **direct, switch, peer2peer**. peer2peer requires type **selective_ide**|
 |segment|hex||M|The segment which rootport is connected to. For example 0x0000|
 |bus|hex||M|The bus which rootport is connected to. For example 0x1a|
-|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2|
-|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is only available in the connection of peer2peer**|
+|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2. <br/>In peer2peer it ends at the stream partner. See [Peer to peer topology](#peer-to-peer-topology)|
+|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is mandatory in the connection of peer2peer and invalid in the other connections. It ends at the device under test**|
 
 [Configration_x]
 |Entry|Value|Default|Mandatory|Comment|
@@ -213,12 +214,12 @@ Settings of **Topology** / **Configuration** / **TestSuite** are different.
 |Entry|Value|Default|Mandatory|Comment|
 |------|------|------|------|------|
 |type|string||M|available values are: **selective_ide, link_ide, selective_and_link_ide**|
-|connection|string||M|available values are: **direct, switch**|
+|connection|string||M|available values are: **direct, switch, peer2peer**. peer2peer requires type **selective_ide**|
 |segment|hex||M|The segment which rootport is connected to. For example 0x0000|
 |bus|hex||M|The bus which rootport is connected to. For example 0x1a|
 |tdisp_function_id|hex|0x0|O|FUNCTION_ID of the device hosting the TDI. Refer to PCIE/TDISP spec for more detailed information|
-|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2|
-|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is only available in the connection of peer2peer**|
+|path1|string||M|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_2,endpoint_2. <br/>In peer2peer it ends at the stream partner. See [Peer to peer topology](#peer-to-peer-topology)|
+|path2|string||O|rootport_x to endpoint_y. Each ports are separated by ‘,’. For example: rootport_1,switch_1:port_1-port_3,endpoint_3. <br/>**Note: path2 is mandatory in the connection of peer2peer and invalid in the other connections. It ends at the device under test**|
 |stream_id|number|0|O|it shall be in [0, 255]. Decimal (for example 16) or hex with the 0x prefix (for example 0x10) is accepted. It is the StreamID of the Selective IDE stream and the default_stream_id of LOCK_INTERFACE_REQUEST (default_Selective_IDE_Stream_ID in the TDISP test cases)|
 
 [Configration_x]
@@ -286,3 +287,30 @@ Both the rootport and the device shall have the PCIE IDE Extended Capability.
 |topology|number||M|Topology_x|
 |configuration|number||M|Configuration_x|
 |MultiStream|string||O|numbers separated by comma.<br> For example **1,2** means Case1 and Case2 in [MultiStream.md](../doc/multi_ide_test/MultiIdeTestCase/1.MultiStream.md)|
+
+### Peer to peer topology
+In a peer to peer topology (**connection = peer2peer**) two endpoints below the same switch use one Selective IDE stream.
+The traffic does not go through the rootport, and the rootport is not an end of the stream.
+See [Config 1.3 (peer to peer)](../doc/ide_test/IdeKmTestTopology/1.SelectiveIDE.md#config-13-peer-to-peer).
+
+- peer2peer is available in the categories **pcie-ide**, **tdisp** and **spdm**. **cxl-ide**, **cxl-tsp** and **multi-ide** reject it.
+- type shall be **selective_ide**. A Link IDE stream ends at the next port, so it cannot go through a switch.
+- path1 and path2 are mandatory. Both start at the same rootport and go through the same switch upstream port. Each one ends at a different endpoint.
+- The endpoint of **path2** is the device under test (DUT). The test cases check this device.
+- The endpoint of **path1** is the stream partner. It takes the place of the rootport: teeio-validator opens an SPDM session with it and programs its keys with IDE_KM.
+- The rootport is only used to scan the buses. Its IDE registers and keys are not changed.
+- To test the other endpoint as the DUT, swap path1 and path2.
+- Both endpoints shall support Selective IDE, DOE and IDE_KM. The switch ports shall support Flow-Through IDE Streams.
+- SPDM tests talk to the DUT only.
+- PCIE-IDE configurations: **selective_ide_for_configuration** is not supported, because only the Root Complex sends Configuration Requests. **flit_mode_disable** is set in the switch downstream ports above both endpoints.
+
+For example, endpoint_1 is the stream partner and endpoint_2 is the DUT:
+```
+[Topology_4]
+type            = selective_ide
+connection      = peer2peer
+bus             = 0x1a
+path1           = rootport_1,switch_1:port_1-port_2,endpoint_1
+path2           = rootport_1,switch_1:port_1-port_3,endpoint_2
+stream_id       = 4
+```
