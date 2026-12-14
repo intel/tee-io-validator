@@ -76,6 +76,12 @@ bool close_root_port(pcie_ide_test_group_context_t *group_context);
 bool init_dev_port(pcie_ide_test_group_context_t *group_context);
 
 /*
+ * Initialize the partner endpoint (upper_port) of a peer2peer stream.
+ * lower_port shall be initialized by init_dev_port before.
+ */
+bool init_p2p_partner_port(pcie_ide_test_group_context_t *group_context);
+
+/*
  * Open device port
  */
 bool open_dev_port(ide_common_test_port_context_t *port_context);
@@ -114,6 +120,11 @@ bool find_free_rp_stream_index_and_ide_id(
  * Check if the stream_id is used in rootport KCBar or IDE ecap.
  */
 bool check_stream_id_used_in_rootport(uint8_t stream_id, ide_common_test_port_context_t* root_port_context);
+
+/**
+ * Check if the stream_id is used by an enabled Link or Selective IDE Stream in IDE ecap of the port.
+ */
+bool check_stream_id_used_in_ecap(uint8_t stream_id, ide_common_test_port_context_t* port_context);
 
 /*
  * set pcrc_en in ecap
