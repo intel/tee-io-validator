@@ -148,7 +148,7 @@ bool test_ksetgo_4_run_phase2(pcie_ide_test_group_context_t *group_context,
 
   // the stream partner starts to use the key set
   if(teeio_test_case_result(case_class, case_id) == TEEIO_TEST_RESULT_PASS) {
-    pcie_ide_partner_key_set_go(group_context, PCIE_IDE_STREAM_KS1);
+    pcie_ide_partner_key_set_go(group_context, PCIE_IDE_STREAM_KS0);
   }
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "[idetest]       Test KSetGo K0|TX|PR\n"));
