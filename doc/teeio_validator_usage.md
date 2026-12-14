@@ -27,6 +27,50 @@ There 2 usage modes - **Pre-defined TestSuite mode** and **Tester designate mode
 - **Pre-defined TestSuite mode**: teeio_validator automatically scan ide_test.ini and run all TestSuite_x sections.
 - **Tester designate mode**: teeio_validator designate test topology/configuration/case from command line.
 
+## Test timing
+teeio_validator measures how long each test phase takes, so you can compare the performance of devices and test configurations. At the end of a run, the detailed and the summary results show the durations in square brackets at the end of the TestSuite, TestGroup and TestCase result lines. The format of the text before the brackets is not changed.
+
+The durations are in milliseconds with 3 decimals. `n/a` means that the phase was not executed, for example:
+- a test case that is skipped before its setup (for example, the test configuration is not supported) has only a `total` time.
+- a test case has no `run` time when its setup failed or when it was skipped after setup.
+- when the group setup failed, the test cases and the group teardown are not run. All their durations are `n/a`.
+
+| Result line | Durations |
+|-------------|-----------|
+| TestSuite | `total`: all configurations and groups of the suite |
+| TestGroup | `setup` and `teardown`: group setup and teardown functions. `total`: group setup, all test cases and group teardown |
+| TestCase | `setup`, `run` and `teardown`: case functions. `total`: the complete case, including the test configuration support/enable/check/disable steps |
+
+Example of summary results:
+```
+ TestSuite_1 (pcie-ide) - pass: 6, fail: 0 [total: 1532.418 ms]
+   Configuration_1 (default)
+     TestGroup (Query) - pass: 6, fail: 0 [setup: 812.004 ms, teardown: 95.310 ms, total: 1532.401 ms]
+       TestCase Query.1: pass (pass: 6, fail: 0) [setup: 301.552 ms, run: 120.087 ms, teardown: 202.905 ms, total: 625.021 ms]
+       TestCase Query.2: skipped (pass: 0, fail: 0) [setup: n/a, run: n/a, teardown: n/a, total: 0.012 ms]
+```
+
+Example of detailed results:
+```
+ TestSuite_1 (pcie-ide) [total: 1532.418 ms]
+   Configuration_1 (default)
+     TestGroup (Query) - setup pass  [setup: 812.004 ms]
+       TestCase Query.1: pass [setup: 301.552 ms, run: 120.087 ms, teardown: 202.905 ms, total: 625.021 ms]
+           Assertion1.1.1: - pass ...
+
+       TestCase Query.2: skipped [setup: n/a, run: n/a, teardown: n/a, total: 0.012 ms]
+
+     TestGroup (Query) - teardown pass [teardown: 95.310 ms, total: 1532.401 ms]
+```
+
+If a phase is measured more than once for the same result, the total is followed by the number of runs and the minimum and maximum duration, for example `run: 240.174 ms (runs: 2, min: 118.003 ms, max: 122.171 ms)`.
+
+The durations are also written to the log while the tests run:
+- `-l info` shows the durations of each test case, test group and test suite when it completes.
+- `-l verbose` also shows the duration of each setup, run and teardown function when it completes.
+
+**Note**: The durations use the system wall clock (`gettimeofday()`). If the system time changes during a phase (for example by NTP), the duration of that phase can be wrong. If the clock goes backwards, the duration is reported as 0.
+
 ## Check how TEEIO Device is connected
 Before running teeio-validator, use below command to check how the device is connected to host (For example device's BDF is da:00.0).
 ```

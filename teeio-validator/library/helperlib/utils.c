@@ -612,3 +612,45 @@ bool is_power_of_two(uint8_t x)
 {
   return (x != 0) && ((x & (x - 1)) == 0);
 }
+
+// Get the current timestamp in microseconds. Returns 0 on failure.
+uint64_t teeio_get_timestamp_us(void)
+{
+  struct timeval current_time;
+
+  if(gettimeofday(&current_time, NULL) != 0) {
+    return 0;
+  }
+
+  return (uint64_t)current_time.tv_sec * 1000000ULL + (uint64_t)current_time.tv_usec;
+}
+
+// Get the microseconds elapsed since start_us.
+uint64_t teeio_get_elapsed_us(uint64_t start_us)
+{
+  uint64_t now_us = teeio_get_timestamp_us();
+
+  // gettimeofday() is not monotonic. Report 0 if the clock went backwards.
+  if(start_us == 0 || now_us < start_us) {
+    return 0;
+  }
+
+  return now_us - start_us;
+}
+
+// Add one duration to the accumulated stats.
+void teeio_time_stats_add(teeio_time_stats_t *stats, uint64_t elapsed_us)
+{
+  if(stats == NULL) {
+    return;
+  }
+
+  if(stats->count == 0 || elapsed_us < stats->min_us) {
+    stats->min_us = elapsed_us;
+  }
+  if(stats->count == 0 || elapsed_us > stats->max_us) {
+    stats->max_us = elapsed_us;
+  }
+  stats->total_us += elapsed_us;
+  stats->count++;
+}

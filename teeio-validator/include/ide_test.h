@@ -433,6 +433,23 @@ struct _ide_run_test_config_item_result_t {
   teeio_test_result_t results[TEEIO_TEST_CONFIG_FUNC_MAX];
 };
 
+// Accumulated duration of a test phase, in microseconds.
+// count is 0 if the phase was not executed.
+typedef struct {
+  uint32_t count;
+  uint64_t total_us;
+  uint64_t min_us;
+  uint64_t max_us;
+} teeio_time_stats_t;
+
+typedef enum {
+  TEEIO_TEST_CASE_PHASE_SETUP = 0,
+  TEEIO_TEST_CASE_PHASE_RUN,
+  TEEIO_TEST_CASE_PHASE_TEARDOWN,
+  TEEIO_TEST_CASE_PHASE_TOTAL,
+  TEEIO_TEST_CASE_PHASE_MAX
+} teeio_test_case_phase_t;
+
 typedef struct _ide_run_test_case_result_t ide_run_test_case_result_t;
 struct _ide_run_test_case_result_t {
   ide_run_test_case_result_t* next;
@@ -444,6 +461,8 @@ struct _ide_run_test_case_result_t {
 
   int total_passed;
   int total_failed;
+
+  teeio_time_stats_t phase_time[TEEIO_TEST_CASE_PHASE_MAX];
 
   ide_run_test_config_item_result_t *config_item_result;
   ide_run_test_case_assertion_result_t *assertion_result;
@@ -471,6 +490,9 @@ struct _ide_run_test_group_result_t {
 
   teeio_test_group_func_result_t func_results[TEEIO_TEST_GROUP_FUNC_MAX];
 
+  teeio_time_stats_t func_time[TEEIO_TEST_GROUP_FUNC_MAX];
+  teeio_time_stats_t total_time;
+
   ide_run_test_case_result_t* case_result;
 };
 
@@ -493,6 +515,8 @@ typedef struct {
   TEEIO_TEST_CATEGORY test_category;
 
   ide_run_test_config_result_t* result;
+
+  teeio_time_stats_t total_time;
 
 } ide_common_test_suite_context_t;
 
