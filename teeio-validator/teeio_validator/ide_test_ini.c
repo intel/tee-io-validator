@@ -1620,6 +1620,14 @@ bool ParseTestSuiteCaseEntry(void *context, uint8_t *section_name, uint8_t *entr
   return true;
 }
 
+// peer2peer connection is supported in PCIE-IDE, TDISP and SPDM tests
+static bool is_p2p_supported_test_category(TEEIO_TEST_CATEGORY test_category)
+{
+  return test_category == TEEIO_TEST_CATEGORY_PCIE_IDE ||
+         test_category == TEEIO_TEST_CATEGORY_TDISP ||
+         test_category == TEEIO_TEST_CATEGORY_SPDM;
+}
+
 bool ParseTestSuiteSection(void *context, IDE_TEST_CONFIG *test_config, int index)
 {
   char entry_name[MAX_ENTRY_NAME_LENGTH] = {0};
@@ -1700,7 +1708,15 @@ bool ParseTestSuiteSection(void *context, IDE_TEST_CONFIG *test_config, int inde
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] topology_%d is not valid.\n", section_name, data32));
     return false;
   }
-  if (top->type != test_suite.type)
+  if (top->connection == IDE_TEST_CONNECT_P2P && !is_p2p_supported_test_category(test_suite.test_category))
+  {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] connection(%s) of topology_%d is invalid in category %s.\n", section_name,
+                 IDE_TEST_CONNECT_TYPE_NAMES[top->connection], data32, TEEIO_TEST_CATEGORY_NAMES[test_suite.test_category]));
+    return false;
+  }
+  // SPDM tests do not use the type of the topology. A peer2peer topology is always selective_ide.
+  if (top->type != test_suite.type &&
+      !(test_suite.test_category == TEEIO_TEST_CATEGORY_SPDM && top->connection == IDE_TEST_CONNECT_P2P))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] topology_%d type doesnot match test_suite.type\n", section_name, data32));
     return false;
@@ -2162,6 +2178,35 @@ bool ParsePathInTopologySection(void *context, char* section_name, char* entry_n
   return true;
 }
 
+// path1 and path2 of a peer2peer topology go from the same rootport and switch upstream port to two endpoints
+static bool CheckP2PPathsInTopologySection(const char* section_name, IDE_TEST_TOPOLOGY* top, int path1_root_port, IDE_TEST_CONFIG* test_config)
+{
+  if(top->root_port != path1_root_port) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] path2 is invalid. path1 and path2 shall start at the same rootport.\n", section_name));
+    return false;
+  }
+
+  if(top->sw_conn1 == NULL || top->sw_conn2 == NULL ||
+     top->sw_conn1->switch_id != top->sw_conn2->switch_id ||
+     top->sw_conn1->ups_port != top->sw_conn2->ups_port) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] path2 is invalid. path1 and path2 shall go through the same switch upstream port.\n", section_name));
+    return false;
+  }
+
+  IDE_PORT *upper_port = get_port_by_id(test_config, top->upper_port);
+  IDE_PORT *lower_port = get_port_by_id(test_config, top->lower_port);
+  if(upper_port == NULL || upper_port->port_type != IDE_PORT_TYPE_ENDPOINT) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] path1 is invalid. It shall end at an endpoint in the connection of peer2peer.\n", section_name));
+    return false;
+  }
+  if(lower_port == NULL || lower_port->port_type != IDE_PORT_TYPE_ENDPOINT) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] path2 is invalid. It shall end at an endpoint in the connection of peer2peer.\n", section_name));
+    return false;
+  }
+
+  return true;
+}
+
 // Parse an optional attribute of a stream in the streams list: tc=<0-7> or addr=<base>-<limit>
 static bool ParseStreamAttribute(const char* section_name, char* attr, IDE_TEST_STREAM* stream, bool* tc_set)
 {
@@ -2415,6 +2460,14 @@ bool ParseTopologySection(void *context, IDE_TEST_CONFIG *test_config, int index
   }
   topology->connection = get_connection_from_name(entry_value);
 
+  // Link IDE ends at the next Port, so a stream between two endpoints below a switch is Selective IDE only.
+  if (topology->connection == IDE_TEST_CONNECT_P2P && topology->type != IDE_TEST_TOPOLOGY_TYPE_SEL_IDE)
+  {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] connection(%s) is invalid with type(%s). Use selective_ide.\n",
+                 section_name, IDE_TEST_CONNECT_TYPE_NAMES[topology->connection], IDE_TEST_TOPOLOGY_TYPE_NAMES[topology->type]));
+    return false;
+  }
+
   // optional streams
   sprintf(entry_name, "streams");
   if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value))
@@ -2499,11 +2552,18 @@ bool ParseTopologySection(void *context, IDE_TEST_CONFIG *test_config, int index
     return false;
   }
 
+  sprintf(entry_name, "path2");
   if(topology->connection == IDE_TEST_CONNECT_P2P) {
-    sprintf(entry_name, "path2");
+    int path1_root_port = topology->root_port;
     if(!ParsePathInTopologySection(context, section_name, entry_name, topology, false, test_config)) {
       return false;
     }
+    if(!CheckP2PPathsInTopologySection(section_name, topology, path1_root_port, test_config)) {
+      return false;
+    }
+  } else if (GetStringFromDataFile(context, (uint8_t *)section_name, (uint8_t *)entry_name, &entry_value)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[%s] path2 is invalid. It is only available in the connection of peer2peer.\n", section_name));
+    return false;
   }
   if (topology->lower_port == topology->upper_port)
   {
@@ -2963,6 +3023,12 @@ bool update_test_config_with_given_top_config_id(IDE_TEST_CONFIG *test_config, i
 
   if(config == NULL || top == NULL) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Invalid top_id(%d) or config_id(%d)\n", top_id, config_id));
+    return false;
+  }
+
+  if(top->connection == IDE_TEST_CONNECT_P2P && !is_p2p_supported_test_category(test_category)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "[Topology_%d] connection(%s) is invalid in category %s.\n", top_id,
+                 IDE_TEST_CONNECT_TYPE_NAMES[top->connection], TEEIO_TEST_CATEGORY_NAMES[test_category]));
     return false;
   }
 
