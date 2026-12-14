@@ -147,16 +147,48 @@ TestSuite_1 (cxl-ide) - pass: 11, fail: 0
 ```
 
 ### Where to check the ouput log?
-TEE-IO Device Validation Utility prints information and debug log in both console and **teeio_log_\<timestamp\>.txt** (e.g. teeio_log_2024-04-17_21-23-38.txt). Refer to [Issue#30](https://github.com/intel/tee-io-validator/issues/30#issuecomment-2046467274)
+TEE-IO Device Validation Utility prints every message to the console and writes the same text to **teeio_log_\<timestamp\>.txt** (e.g. teeio_log_2024-04-17_21-23-38.txt) in the current directory. Each run creates a new file, but a run started in the same second as the previous one overwrites its file. The first lines are the tool version and the full command line.
+
+The messages of the tool start with a timestamp. Messages controlled by `debug_level` also show their level, e.g. `[2024-04-17 21:23:38.123][error] ...`. Only an assertion message (`TEEIO_ASSERT: ...` or `LIBSPDM_ASSERT: ...`) goes to the console and not to the file.
+
+See also [Issue#30](https://github.com/intel/tee-io-validator/issues/30#issuecomment-2046467274).
 
 ### How to set debug level?
-TEE-IO Device Validation Utility set debug_level in 2 ways: ide_test.ini and command option. Refer to [Issue#30](https://github.com/intel/tee-io-validator/issues/30#issuecomment-2046469418)
+The levels, from the least to the most output, are `error`, `warn`, `info` and `verbose`. A level also prints the messages of all levels before it. The default is `warn`.
+
+Set the level in one of 2 ways:
+- `debug_level` in the `[Main]` section of ide_test.ini:
+  ```ini
+  [Main]
+  debug_level=info
+  ```
+- `-l <level>` on the command line, e.g. `teeio_validator -f ide_test.ini -l info`.
+
+`-l` overrides `debug_level` in ide_test.ini. `-l` is applied already while ide_test.ini is parsed, `debug_level` only after that. The value is case-sensitive: an unknown value (e.g. `INFO` or `debug`) silently selects `warn`, also when it is given with `-l`. `lside` and `setide` accept only `-l`.
+
+See also [Issue#30](https://github.com/intel/tee-io-validator/issues/30#issuecomment-2046469418).
 
 ### How to enable spdm log?
-TEE-IO Device Validation Utility enables spdm log output by setting ide_test.ini. Refer to [Issue#57](https://github.com/intel/tee-io-validator/issues/57#issuecomment-2116503580)
+Set `libspdm_log=1` in the `[Main]` section of ide_test.ini. The tool then prints the info and error messages of libspdm, e.g. each SPDM request and response with its name, size and hex dump. These messages do not depend on `debug_level` and have no timestamp. The default is `0`.
+```ini
+[Main]
+libspdm_log=1
+```
+
+See also [Issue#57](https://github.com/intel/tee-io-validator/issues/57#issuecomment-2116503580).
 
 ### How to enable doe log?
-TEE-IO Device Validation Utility enables doe log output by setting ide_test.ini. Refer to [Issue#94](https://github.com/intel/tee-io-validator/issues/94#issuecomment-2192973993)
+Set `doe_log=1` in the `[Main]` section of ide_test.ini. The tool then prints the DOE mailbox steps (Busy, Go, Data Object Ready), the data objects read from the mailbox and the data object types found by DOE Discovery. The default is `0`. The DOE log uses `debug_level`: set at least `info`. The data objects written to the mailbox are printed only with `verbose`.
+
+Set `pci_log=1` to also print every 16-bit and 32-bit PCI configuration space read and write of the ports opened by the tool (`PCI_READ32`, `PCI_WRITE32`, ...). It needs `debug_level=verbose`.
+```ini
+[Main]
+debug_level=verbose
+doe_log=1
+pci_log=1
+```
+
+See also [Issue#94](https://github.com/intel/tee-io-validator/issues/94#issuecomment-2192973993).
 
 ### How to do KeyRefresh stress test?
 TEE-IO Device Validation Utility provides the stress test feature for KeyRefresh. Refer to [Issue#254](https://github.com/intel/tee-io-validator/issues/254#issuecomment-2722989688)
