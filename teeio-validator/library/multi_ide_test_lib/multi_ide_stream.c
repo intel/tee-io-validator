@@ -161,8 +161,9 @@ bool multi_ide_open_ports(multi_ide_test_group_context_t *group_context)
     cxl_clear_kcbar_key_ivs(cxl_kcbar);
 
     if(!cxl_ide_set_key_refresh_control_reg(upper_port, lower_port) ||
-       !cxl_ide_set_truncation_transmit_control_reg(upper_port, lower_port)) {
-      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Set Key Refresh / Truncation transmit control registers failed.\n"));
+       !cxl_ide_set_truncation_transmit_control_reg(upper_port, lower_port) ||
+       !cxl_ide_set_ide_stop_control_reg(upper_port, lower_port)) {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Set Key Refresh / Truncation transmit / IDE.Stop control registers failed.\n"));
       return false;
     }
   }
