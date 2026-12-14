@@ -12,3 +12,5 @@ This is a sample host software flow when it is refreshing the Keys/IVs associate
 10. Host software sets ```Link Encryption Control.StartTrigger```. On ```Link Encryption Control.StartTrigger```, hardware moves the pending key to active key by sampling ```TX Encryption Key.Link_Enc_Key_Tx``` and copying it into hardware storage. HW transmits ```IDE.Start flit``` and subsequently clears ```Link Encryption Control.TXKeyValid```.
 11. Host software instructs EP TX to enable IDE by sending ```CXL_IDE_KM.KSet_Go```. EP TX transmits an ```IDE.Start flit```. On the Root Port RX side, upon receipt of ```IDE.Start flit```, hardware samples ```RX Encryption Key.Link_Enc_Key_Rx``` and copies it into hardware storage and clears ```Link Encryption Control.RXKeyValid```.
 12. The CXL.cachemem IDE Keys are refreshed.
+
+The test cases of this flow are described in [Test Case for CXL.cachemem IDE Key Refresh](./cxl_ide_test/CxlIdeKmTestCase/6.CxlKeyRefresh.md).
