@@ -133,4 +133,10 @@ bool cxl_check_ide_status(const char* port_name, CXL_PRIV_DATA_MEMCACHE_REG_DATA
 bool cxl_ide_set_key_refresh_control_reg(ide_common_test_port_context_t* host_port, ide_common_test_port_context_t* dev_port);
 bool cxl_ide_set_truncation_transmit_control_reg(ide_common_test_port_context_t* host_port, ide_common_test_port_context_t* dev_port);
 
+/*
+ * Set CXL IDE Control.IDE.Stop Enable in host and device only if both are IDE.Stop Capable,
+ * otherwise clear it in both.
+ */
+bool cxl_ide_set_ide_stop_control_reg(ide_common_test_port_context_t* host_port, ide_common_test_port_context_t* dev_port);
+
 #endif
