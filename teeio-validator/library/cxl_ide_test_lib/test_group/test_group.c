@@ -223,6 +223,11 @@ static bool common_test_group_setup(void *test_context)
     teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Set Truncation transmit registers failed.");
     return false;
   }
+  if(!cxl_ide_set_ide_stop_control_reg(&context->common.upper_port, &context->common.lower_port)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to set IDE.Stop Enable in host/dev side.\n"));
+    teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Set IDE.Stop Enable failed.");
+    return false;
+  }
 
   // init spdm_context
   void *spdm_context = spdm_client_init();
