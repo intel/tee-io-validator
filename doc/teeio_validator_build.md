@@ -73,27 +73,26 @@ Use `spdm_version=1.4` in the `[Main]` section to pin negotiation to SPDM 1.4,
 or leave the default `spdm_version=auto` to advertise all versions supported by
 the bundled libspdm.
 
-For SPDM conformance tests, set `pqc_asym_algo` (for example `ML_DSA_87`) and
-`kem_alg` (for example `ML_KEM_1024`) in `[Main]` to offer one PQC signature
-algorithm and one KEM in addition to the classical algorithms. The default
-`none` adds no PQC algorithm. The validator stops if the
-libspdm configuration in `teeio-validator/include/spdm_lib_config.h` or the
-crypto backend does not support the selected algorithm; the default
-configuration enables only ML-DSA-87 and ML-KEM-1024. PQC algorithms require
-`spdm_version` set to `auto` or `1.4`. The responder selects the algorithms,
-so offering them does not guarantee their selection. Individual conformance
-cases can force an older SPDM version, so select a case that permits SPDM 1.4
-when testing PQC.
+For SPDM conformance tests, `pqc_asym_algo_override` (for example `ML_DSA_87`)
+and `kem_alg_override` (for example `ML_KEM_1024`) in `[Main]` select the PQC
+signature algorithm and KEM that the requester offers in addition to the
+classical algorithms. `none` offers no PQC algorithm of that type, so that the
+classical algorithms are tested with SPDM 1.4. `pqc_asym_algo_override` also
+sets the requester signature algorithm for mutual authentication.
 
-With SPDM-Responder-Validator 4.0.0, `pqc_asym_algo` and `kem_alg` have no
-effect in the SPDM conformance tests. The Version, Capabilities and Algorithms
-test groups do not use the libspdm algorithm negotiation (the Algorithms group
-builds NEGOTIATE_ALGORITHMS itself). The setup of the other test groups replaces
-the requester algorithms: it offers all PQC signature algorithms and ML-KEM-512,
-ML-KEM-768 and ML-KEM-1024 in addition to the classical algorithms, also when
-the INI file sets `none`. So SPDM 1.4 cannot be tested with only the classical
-algorithms, and if the responder selects a PQC algorithm that the build does not
-enable, the test case fails.
+The setup of some conformance cases sets its own requester algorithms. The
+validator applies the overrides before the setup and again when the case sends
+GET_VERSION, so they replace the algorithms of the setup. If an override is not
+set, the algorithms of the setup are used. Cases that build
+NEGOTIATE_ALGORITHMS themselves (the Algorithms test group) are not affected.
+
+The validator stops if the libspdm configuration in
+`teeio-validator/include/spdm_lib_config.h` or the crypto backend does not
+support the selected algorithm; the default configuration enables only
+ML-DSA-87 and ML-KEM-1024. PQC algorithms require `spdm_version` set to `auto`
+or `1.4`. The responder selects the algorithms, so offering them does not
+guarantee their selection. Individual conformance cases can force an older SPDM
+version, so select a case that permits SPDM 1.4 when testing PQC.
 
 ### Unsupported critical X.509 extensions
 

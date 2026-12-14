@@ -712,6 +712,10 @@ bool do_run_test_case(ide_run_test_case_t *test_case, ide_run_test_config_t *run
     goto TestCaseDone;
   }
 
+  if(test_category == TEEIO_TEST_CATEGORY_SPDM) {
+    teeio_spdm_set_pqc_override_on_send(true);
+  }
+
   if(test_case->setup_func != NULL) {
     if(!test_case->setup_func(context)) {
       TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s setup failed. So skipped.\n", test_case->name));
@@ -742,6 +746,8 @@ TestCaseDone:
   if(test_case->teardown_func != NULL) {
     test_case->teardown_func(context);
   }
+
+  teeio_spdm_set_pqc_override_on_send(false);
 
   do_run_test_config_disable(run_test_config, top_type, test_category);
 
