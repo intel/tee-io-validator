@@ -66,6 +66,10 @@ bool test_config_check_common(void *test_context, const char* assertion_msg)
   ide_common_test_port_context_t *ports[2] = {upper_port, lower_port};
   bool *secure_flags[2] = {&upper_secure, &lower_secure};
   const char *side_names[2] = {"host", "device"};
+  if (group_context->common.top->connection == IDE_TEST_CONNECT_P2P)
+  {
+    side_names[0] = "partner";
+  }
 
   for (int i = 0; i < 2; i++)
   {
@@ -99,8 +103,8 @@ bool test_config_check_common(void *test_context, const char* assertion_msg)
   {
     TEEIO_DEBUG((
         TEEIO_DEBUG_ERROR,
-        "%s: stream is not secure on both sides - host=%d, device=%d\n",
-        assertion_msg, upper_secure, lower_secure));
+        "%s: stream is not secure on both sides - %s=%d, device=%d\n",
+        assertion_msg, side_names[0], upper_secure, lower_secure));
   }
   teeio_record_config_item_result(IDE_TEST_CONFIGURATION_TYPE_DEFAULT, TEEIO_TEST_CONFIG_FUNC_CHECK, res ? TEEIO_TEST_RESULT_PASS : TEEIO_TEST_RESULT_FAILED); 
   return res;
@@ -155,12 +159,12 @@ static bool test_config_reset_ide_registers(pcie_ide_test_group_context_t *group
 {
   bool res;
 
-  // reset ide registers
+  // reset ide registers. In peer2peer upper_port is the partner endpoint, which has no KCBar.
   res = reset_ide_registers(&group_context->common.upper_port,
                             group_context->common.top->type,
                             group_context->stream_id,
                             group_context->rp_stream_index,
-                            true);
+                            group_context->common.top->connection != IDE_TEST_CONNECT_P2P);
   if (!res)
   {
     TEEIO_ASSERT(false);

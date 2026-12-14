@@ -37,15 +37,8 @@ bool pcie_ide_keyrefresh_setup_common(void *test_context)
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
-  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
-
   // An ide_stream is first setup so that key_refresh can be tested in run.
-  return setup_ide_stream(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id, mKeySet,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          group_context->common.lower_port.port->port_index,
-                          group_context->common.top->type, upper_port, lower_port, false);
+  return pcie_ide_setup_stream(group_context, mKeySet, false);
 }
 
 void pcie_ide_keyrefresh_run_common(void *test_context)
@@ -62,14 +55,6 @@ void pcie_ide_keyrefresh_run_common(void *test_context)
   pcie_ide_test_group_context_t *group_context = (pcie_ide_test_group_context_t *)case_context->group_context;
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
-
-  uint8_t stream_id = group_context->stream_id;
-  void *doe_context = group_context->spdm_doe.doe_context;
-  void *spdm_context = group_context->spdm_doe.spdm_context;
-  uint32_t session_id = group_context->spdm_doe.session_id;
-
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
-  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
 
   TEST_IDE_TYPE ide_type = TEST_IDE_TYPE_SEL_IDE;
   if (group_context->common.top->type == IDE_TEST_TOPOLOGY_TYPE_LINK_IDE)
@@ -88,13 +73,7 @@ void pcie_ide_keyrefresh_run_common(void *test_context)
   while(true){
     TEEIO_PRINT(("\n"));
     TEEIO_PRINT(("Current KeySet=%d. Check the registers below.\n", mKeySet));
-    TEEIO_PRINT(("Print host registers.\n"));
-    dump_rootport_registers(group_context->common.upper_port.mapped_kcbar_addr,
-                      group_context->rp_stream_index,
-                      group_context->common.upper_port.cfg_space_fd,
-                      group_context->common.upper_port.ide_id,
-                      group_context->common.upper_port.ecap_offset,
-                      ide_type);
+    pcie_ide_dump_partner_registers(group_context, ide_type);
 
     TEEIO_PRINT(("\n"));
     TEEIO_PRINT(("Print device registers.\n"));
@@ -122,11 +101,7 @@ void pcie_ide_keyrefresh_run_common(void *test_context)
     } else {
       rounds++;
       uint8_t ks = mKeySet == PCI_IDE_KM_KEY_SET_K0 ? PCI_IDE_KM_KEY_SET_K1 : PCI_IDE_KM_KEY_SET_K0;
-      res = ide_key_switch_to(doe_context, spdm_context, &session_id,
-                              upper_port->mapped_kcbar_addr, stream_id,
-                              &group_context->k_set, group_context->rp_stream_index,
-                              group_context->common.lower_port.port->port_index,
-                              group_context->common.top->type, upper_port, lower_port, ks, false);
+      res = pcie_ide_key_switch(group_context, ks, false);
       if(!res) {
         break;
       } else {

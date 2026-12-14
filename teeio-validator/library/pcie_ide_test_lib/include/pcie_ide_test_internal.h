@@ -82,11 +82,7 @@ bool test_ide_km_key_set_go(const void *pci_doe_context,
                             bool phase1, const char *case_info,
                             int case_class, int case_id);
 
-bool test_ksetgo_setup_common(
-  void *doe_context, void* spdm_context,
-  uint32_t* session_id, uint8_t* kcbar_addr,
-  uint8_t stream_id, uint8_t rp_stream_index, uint8_t ide_id,
-  ide_key_set_t *k_set, uint8_t port_index, uint8_t ks);
+bool test_ksetgo_setup_common(pcie_ide_test_group_context_t *group_context, uint8_t ks);
 
 bool test_pci_ide_km_key_set_stop(const void *pci_doe_context,
                             void *spdm_context, const uint32_t *session_id,
