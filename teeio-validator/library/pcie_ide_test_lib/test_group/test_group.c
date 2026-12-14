@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <ctype.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "hal/base.h"
 #include "hal/library/debuglib.h"
@@ -132,6 +133,97 @@ bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port,
   return found;
 }
 
+// open an SPDM session with the endpoint at port_context and query its IDE_KM port_index
+static bool pcie_ide_connect_endpoint(ide_common_test_port_context_t *port_context, spdm_doe_context_t *spdm_doe, uint8_t *port_index)
+{
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Connect SPDM to %s(%s)\n", port_context->port->port_name, port_context->port->bdf));
+
+  spdm_doe->session_id = 0;
+  spdm_doe->spdm_context = spdm_client_init_with_doe(port_context->cfg_space_fd, port_context->doe_offset);
+  if(spdm_doe->spdm_context == NULL) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "spdm_client_init failed for %s.\n", port_context->port->port_name));
+    return false;
+  }
+
+  if(!spdm_connect(spdm_doe->spdm_context, &spdm_doe->session_id)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "spdm_connect failed for %s.\n", port_context->port->port_name));
+    goto ConnectEndpointFail;
+  }
+
+  if(!pcie_ide_query_port_index(spdm_doe, port_context->port, port_index)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Query port_index failed for %s.\n", port_context->port->port_name));
+    goto ConnectEndpointFail;
+  }
+
+  return true;
+
+ConnectEndpointFail:
+  teeio_spdm_session_close(&spdm_doe->spdm_context, &spdm_doe->session_id);
+  return false;
+}
+
+static void pcie_ide_close_port_fd(ide_common_test_port_context_t *port_context)
+{
+  if(port_context->cfg_space_fd > 0) {
+    close(port_context->cfg_space_fd);
+    unset_device_info(port_context->cfg_space_fd);
+  }
+  port_context->cfg_space_fd = 0;
+}
+
+bool pcie_ide_p2p_open(pcie_ide_test_group_context_t *context)
+{
+  ide_common_test_port_context_t *upper_port = &context->common.upper_port;
+  ide_common_test_port_context_t *lower_port = &context->common.lower_port;
+
+  TEEIO_ASSERT(context->common.top->connection == IDE_TEST_CONNECT_P2P);
+
+  if(!init_dev_port(context)) {
+    lower_port->cfg_space_fd = 0;
+    return false;
+  }
+
+  if(!init_p2p_partner_port(context)) {
+    goto P2POpenFail;
+  }
+
+  // Connect the partner first: spdm_connect writes the certificates and measurements
+  // of the device to files, so the files are the ones of the DUT at the end.
+  if(!pcie_ide_connect_endpoint(upper_port, &context->partner_spdm_doe, &context->partner_port_index)) {
+    goto P2POpenFail;
+  }
+
+  if(!pcie_ide_connect_endpoint(lower_port, &context->spdm_doe, &lower_port->port->port_index)) {
+    teeio_spdm_session_close(&context->partner_spdm_doe.spdm_context, &context->partner_spdm_doe.session_id);
+    goto P2POpenFail;
+  }
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "peer2peer: DUT %s port_index=%d, partner %s port_index=%d\n",
+              lower_port->port->port_name, lower_port->port->port_index,
+              upper_port->port->port_name, context->partner_port_index));
+
+  return true;
+
+P2POpenFail:
+  pcie_ide_close_port_fd(upper_port);
+  pcie_ide_close_port_fd(lower_port);
+  return false;
+}
+
+void pcie_ide_p2p_close(pcie_ide_test_group_context_t *context)
+{
+  IDE_TEST_TOPOLOGY *top = context->common.top;
+
+  TEEIO_ASSERT(top->connection == IDE_TEST_CONNECT_P2P);
+
+  teeio_spdm_session_close(&context->spdm_doe.spdm_context, &context->spdm_doe.session_id);
+  teeio_spdm_session_close(&context->partner_spdm_doe.spdm_context, &context->partner_spdm_doe.session_id);
+
+  // clear the stream registers in both endpoints. The rootport is not touched.
+  close_dev_port(&context->common.lower_port, top->type);
+  close_dev_port(&context->common.upper_port, top->type);
+}
+
 // selective_ide test group
 
 /**
@@ -155,6 +247,17 @@ static bool common_test_group_setup(void *test_context)
     return false;
   }
 
+  IDE_TEST_TOPOLOGY *top = context->common.top;
+  if(top->connection == IDE_TEST_CONNECT_P2P) {
+    // the partner endpoint (upper_port) replaces the root port
+    if(!pcie_ide_p2p_open(context)) {
+      teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Initialize peer2peer endpoints failed.");
+      return false;
+    }
+    teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_PASS, "");
+    return true;
+  }
+
   // initialize lower_port
   ret = init_dev_port(context);
   if(!ret) {
@@ -162,11 +265,8 @@ static bool common_test_group_setup(void *test_context)
     return false;
   }
 
-  IDE_TEST_TOPOLOGY *top = context->common.top;
   if(top->connection == IDE_TEST_CONNECT_DIRECT || top->connection == IDE_TEST_CONNECT_SWITCH) {
     ret = init_root_port(context);
-  } else if(top->connection == IDE_TEST_CONNECT_P2P ){
-    NOT_IMPLEMENTED("Open both root_port and upper_port for peer2peer connection.");
   } else {
     ret = false;
   }
@@ -207,6 +307,13 @@ static bool common_test_group_teardown(void *test_context)
   pcie_ide_test_group_context_t *context = (pcie_ide_test_group_context_t *)test_context;
   TEEIO_ASSERT(context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
+  IDE_TEST_TOPOLOGY *top = context->common.top;
+  if(top->connection == IDE_TEST_CONNECT_P2P) {
+    pcie_ide_p2p_close(context);
+    teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_TEARDOWN, TEEIO_TEST_RESULT_PASS, "");
+    return true;
+  }
+
   // close spdm_session and free spdm_context
   if(context->spdm_doe.spdm_context != NULL) {
     spdm_stop(context->spdm_doe.spdm_context, context->spdm_doe.session_id);
@@ -215,15 +322,11 @@ static bool common_test_group_teardown(void *test_context)
     context->spdm_doe.session_id = 0;
   }
 
-  IDE_TEST_TOPOLOGY *top = context->common.top;
   // close ports
   close_dev_port(&context->common.lower_port, top->type);
 
   if(top->connection == IDE_TEST_CONNECT_DIRECT || top->connection == IDE_TEST_CONNECT_SWITCH) {
     close_root_port(context);
-  } else if(top->connection == IDE_TEST_CONNECT_P2P ){
-    // close both root_port and upper_port
-    NOT_IMPLEMENTED("Close both root_port and upper_port for peer2peer connection.");
   }
 
   teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_TEARDOWN, TEEIO_TEST_RESULT_PASS, "");
