@@ -59,6 +59,11 @@ void assert_context (void *test_context);
 
 bool tdisp_test_set_ide_stream (void *test_context, uint8_t ks);
 
+/**
+ * disable the IDE stream and stop the key set that tdisp_test_set_ide_stream() set up
+ */
+void tdisp_test_stop_ide_stream (void *test_context);
+
 bool tdisp_test_get_version (void *test_context, uint32_t function_id,
 	pci_tdisp_version_response_mine_t *response, size_t *response_size);
 

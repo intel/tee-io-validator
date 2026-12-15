@@ -153,13 +153,13 @@ void tdisp_test_lock_interface_1_run (void *test_context)
 
 void tdisp_test_lock_interface_1_teardown (void *test_context)
 {
-	if (setup_success == false) {
-		return;
+	if (setup_success) {
+		pci_tdisp_stop_interface_response_t response;
+		size_t response_size = sizeof (response);
+
+		tdisp_test_stop_interface (test_context, g_tdisp_interface_id.function_id, &response,
+			&response_size);
 	}
 
-	pci_tdisp_stop_interface_response_t response;
-	size_t response_size = sizeof (response);
-
-	tdisp_test_stop_interface (test_context, g_tdisp_interface_id.function_id, &response,
-		&response_size);
+	tdisp_test_stop_ide_stream (test_context);
 }
