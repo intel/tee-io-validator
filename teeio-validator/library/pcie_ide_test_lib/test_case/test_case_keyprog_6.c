@@ -75,7 +75,12 @@ bool test_ide_km_key_prog_case6(const void *pci_doe_context,
     teeio_record_assertion_result(case_class, case_id, 2, IDE_COMMON_TEST_CASE_ASSERTION_TYPE_TEST, assertion_result, "IdeKmMessage.ObjectID = 0x%x", response.header.object_id);
 
     // Assertion.3
-    res = response.status == PCI_IDE_KM_KP_ACK_STATUS_UNSUPPORTED_VALUE;
+    // PCIe Base 6.2 Section 6.33.3 defines no invalid StreamID value and does not require the
+    // responder to check the StreamID against its IDE Stream Control Registers. The responder
+    // can accept the key or reject it, but the length and the PortIndex are correct.
+    res = response.status == PCI_IDE_KM_KP_ACK_STATUS_SUCCESS ||
+          response.status == PCI_IDE_KM_KP_ACK_STATUS_UNSUPPORTED_VALUE ||
+          response.status == PCI_IDE_KM_KP_ACK_STATUS_UNSPECIFIED_FAILURE;
     assertion_result = res ? TEEIO_TEST_RESULT_PASS : TEEIO_TEST_RESULT_FAILED;
     teeio_record_assertion_result(case_class, case_id, 3, IDE_COMMON_TEST_CASE_ASSERTION_TYPE_TEST, assertion_result, "IdeKmMessage.Status = 0x%02x", response.status);
 
