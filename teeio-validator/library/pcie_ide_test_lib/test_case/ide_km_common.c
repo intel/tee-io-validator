@@ -8,6 +8,7 @@
 #include <ctype.h>
 #include <string.h>
 #include <stdio.h>
+#include <sys/time.h>
 
 #include "assert.h"
 #include "hal/base.h"
@@ -210,7 +211,7 @@ bool is_ide_stream_in_state(uint8_t expected_state, TEST_IDE_TYPE ide_type,
   stream_status.raw = read_stream_status_in_rp_ecap(rp_cfg_space_fd, rp_ecap_offset, ide_type, rp_ide_id);
   if (stream_status.state != expected_state)
   {
-    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "RP ide_stream state is %x, expected %x.\n", stream_status.state, expected_state));
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "RP ide_stream state is %x, expected %x (stream_status=0x%08x).\n", stream_status.state, expected_state, stream_status.raw));
     return false;
   }
 
@@ -218,7 +219,7 @@ bool is_ide_stream_in_state(uint8_t expected_state, TEST_IDE_TYPE ide_type,
   stream_status.raw = read_ide_stream_status_in_ecap(ep_cfg_space_fd, ide_type, ep_ide_id, ep_ecap_offset);
   if (stream_status.state != expected_state)
   {
-    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "EP ide_stream state is %x, expected %x.\n", stream_status.state, expected_state));
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "EP ide_stream state is %x, expected %x (stream_status=0x%08x).\n", stream_status.state, expected_state, stream_status.raw));
     return false;
   }
 
@@ -457,6 +458,56 @@ bool setup_ide_stream(void* doe_context, void* spdm_context,
                               lower_port->cfg_space_fd, lower_port->ecap_offset, lower_port->ide_id);
 }
 
+#define KEY_SWITCH_DIAG_POLL_TIMEOUT_MS 10000
+#define KEY_SWITCH_DIAG_POLL_STEP_MS    200
+
+static uint64_t elapsed_ms_since(const struct timeval *start)
+{
+  struct timeval now;
+  gettimeofday(&now, NULL);
+  int64_t ms = (int64_t)(now.tv_sec - start->tv_sec) * 1000 + (now.tv_usec - start->tv_usec) / 1000;
+  return ms > 0 ? (uint64_t)ms : 0;
+}
+
+/**
+ * Diagnostics only, the key switch stays failed.
+ * Poll the Stream State after a failed check to tell a late transition to Secure
+ * from a stream which stays Insecure, and log the time since the last K_SET_GO.
+ */
+static void diag_poll_ide_stream_state(TEST_IDE_TYPE ide_type,
+                                       ide_common_test_port_context_t* upper_port,
+                                       ide_common_test_port_context_t* lower_port,
+                                       const struct timeval *k_set_go_done)
+{
+  PCIE_SEL_IDE_STREAM_STATUS rp_status;
+  PCIE_SEL_IDE_STREAM_STATUS ep_status;
+  uint64_t elapsed_ms = 0;
+
+  TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Poll IDE Stream State for up to %d ms (diagnostics only, the KeyRefresh stays failed).\n",
+               KEY_SWITCH_DIAG_POLL_TIMEOUT_MS));
+
+  while(true) {
+    rp_status.raw = read_stream_status_in_rp_ecap(upper_port->cfg_space_fd, upper_port->ecap_offset, ide_type, upper_port->ide_id);
+    ep_status.raw = read_ide_stream_status_in_ecap(lower_port->cfg_space_fd, ide_type, lower_port->ide_id, lower_port->ecap_offset);
+    elapsed_ms = elapsed_ms_since(k_set_go_done);
+
+    if(rp_status.state == IDE_STREAM_STATUS_SECURE && ep_status.state == IDE_STREAM_STATUS_SECURE) {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "IDE Stream became Secure %llu ms after the last K_SET_GO.\n", (unsigned long long)elapsed_ms));
+      return;
+    }
+
+    if(elapsed_ms >= KEY_SWITCH_DIAG_POLL_TIMEOUT_MS) {
+      break;
+    }
+    libspdm_sleep(KEY_SWITCH_DIAG_POLL_STEP_MS * 1000);
+  }
+
+  TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "IDE Stream is not Secure %llu ms after the last K_SET_GO: RP stream_status=0x%08x (state=%x, recv_intg_check_fail_msg=%x), EP stream_status=0x%08x (state=%x, recv_intg_check_fail_msg=%x).\n",
+               (unsigned long long)elapsed_ms,
+               rp_status.raw, rp_status.state, rp_status.recv_intg_check_fail_msg,
+               ep_status.raw, ep_status.state, ep_status.recv_intg_check_fail_msg));
+}
+
 // key switch to @ks
 bool ide_key_switch_to(void* doe_context, void* spdm_context,
                     uint32_t* session_id, uint8_t* kcbar_addr,
@@ -617,11 +668,19 @@ bool ide_key_switch_to(void* doe_context, void* spdm_context,
     return false;
   }
 
+  struct timeval k_set_go_done;
+  gettimeofday(&k_set_go_done, NULL);
+
   // wait for 10 ms for device to get ide ready
   libspdm_sleep(10 * 1000);
 
   // Now ide stream shall be in secure state
-  return is_ide_stream_secure(ide_type,
-                              upper_port_cfg_space_fd, upper_port_ecap_offset, upper_port->ide_id,
-                              lower_port->cfg_space_fd, lower_port->ecap_offset, lower_port->ide_id);
+  if(!is_ide_stream_secure(ide_type,
+                           upper_port_cfg_space_fd, upper_port_ecap_offset, upper_port->ide_id,
+                           lower_port->cfg_space_fd, lower_port->ecap_offset, lower_port->ide_id)) {
+    diag_poll_ide_stream_state(ide_type, upper_port, lower_port, &k_set_go_done);
+    return false;
+  }
+
+  return true;
 }
