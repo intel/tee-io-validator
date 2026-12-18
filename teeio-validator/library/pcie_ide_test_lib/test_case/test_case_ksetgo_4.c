@@ -39,15 +39,8 @@ bool pcie_ide_test_ksetgo_4_setup(void *test_context)
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
-  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
-
   // first setup ide_stream for KS1 (skip ksetgo)
-  bool res = setup_ide_stream(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id, PCI_IDE_KM_KEY_SET_K1,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          group_context->common.lower_port.port->port_index,
-                          group_context->common.top->type, upper_port, lower_port, true);
+  bool res = pcie_ide_setup_stream(group_context, PCI_IDE_KM_KEY_SET_K1, true);
   if(!res) {
     return false;
   }
@@ -55,9 +48,9 @@ bool pcie_ide_test_ksetgo_4_setup(void *test_context)
   return true;
 }
 
-bool test_ksetgo_4_run_phase1(void* doe_context, void* spdm_context, uint32_t* session_id,
-                              uint8_t stream_id, uint8_t rp_stream_index,
-                              uint8_t* kcbar_addr, uint8_t port_index,
+bool test_ksetgo_4_run_phase1(pcie_ide_test_group_context_t *group_context,
+                              void* doe_context, void* spdm_context, uint32_t* session_id,
+                              uint8_t stream_id, uint8_t port_index,
                               IDE_TEST_TOPOLOGY_TYPE top_type,
                               ide_common_test_port_context_t* upper_port,
                               ide_common_test_port_context_t* lower_port,
@@ -79,10 +72,9 @@ bool test_ksetgo_4_run_phase1(void* doe_context, void* spdm_context, uint32_t* s
                              PCI_IDE_KM_KEY_SET_K1 | PCI_IDE_KM_KEY_DIRECTION_RX | PCI_IDE_KM_KEY_SUB_STREAM_CPL, port_index, true,
                              "K1|RX|CPL", case_class, case_id);
 
-  // set key_set_select in host ide
-  INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)kcbar_addr;
+  // the stream partner starts to use the key set
   if(teeio_test_case_result(case_class, case_id) == TEEIO_TEST_RESULT_PASS) {
-    set_rp_ide_key_set_select(kcbar, rp_stream_index, PCI_IDE_KM_KEY_SET_K1);
+    pcie_ide_partner_key_set_go(group_context, PCI_IDE_KM_KEY_SET_K1);
   }
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "KSetGo %s|TX|PR\n", k_set_names[PCI_IDE_KM_KEY_SET_K1]));
@@ -116,12 +108,8 @@ bool test_ksetgo_4_run_phase1(void* doe_context, void* spdm_context, uint32_t* s
   }
   enable_ide_stream_in_ecap(lower_port->cfg_space_fd, lower_port->ecap_offset, ide_type, lower_port->ide_id, true);
 
-  // enable host ide stream
-  enable_rootport_ide_stream(upper_port->cfg_space_fd,
-                         upper_port->ecap_offset,
-                         ide_type, upper_port->ide_id,
-                         kcbar_addr,
-                         rp_stream_index, true);
+  // enable the stream in the partner
+  pcie_ide_partner_enable_stream(group_context, ide_type, true);
 
   // wait for 10 ms for device to get ide ready
   libspdm_sleep(10 * 1000);
@@ -138,9 +126,9 @@ bool test_ksetgo_4_run_phase1(void* doe_context, void* spdm_context, uint32_t* s
   return true;
 }
 
-bool test_ksetgo_4_run_phase2(void* doe_context, void* spdm_context, uint32_t* session_id,
-                              uint8_t stream_id, uint8_t rp_stream_index, uint8_t ide_id,
-                              uint8_t* kcbar_addr, uint8_t port_index,
+bool test_ksetgo_4_run_phase2(pcie_ide_test_group_context_t *group_context,
+                              void* doe_context, void* spdm_context, uint32_t* session_id,
+                              uint8_t stream_id, uint8_t port_index,
                               IDE_TEST_TOPOLOGY_TYPE top_type,
                               int case_class, int case_id)
 {
@@ -158,10 +146,9 @@ bool test_ksetgo_4_run_phase2(void* doe_context, void* spdm_context, uint32_t* s
                              PCI_IDE_KM_KEY_SET_K0 | PCI_IDE_KM_KEY_DIRECTION_RX | PCI_IDE_KM_KEY_SUB_STREAM_CPL, port_index,
                              false, "K0|RX|CPL", case_class, case_id);
 
-  // set key_set_select in host ide
-  INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)kcbar_addr;
+  // the stream partner starts to use the key set
   if(teeio_test_case_result(case_class, case_id) == TEEIO_TEST_RESULT_PASS) {
-    set_rp_ide_key_set_select(kcbar, rp_stream_index, PCIE_IDE_STREAM_KS1);
+    pcie_ide_partner_key_set_go(group_context, PCIE_IDE_STREAM_KS0);
   }
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "[idetest]       Test KSetGo K0|TX|PR\n"));
@@ -214,9 +201,8 @@ void pcie_ide_test_ksetgo_4_run(void *test_context)
   ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
 
   // phase 1
-  res = test_ksetgo_4_run_phase1(doe_context, spdm_context, &session_id,
-                                stream_id, group_context->rp_stream_index,
-                                upper_port->mapped_kcbar_addr, port_index,
+  res = test_ksetgo_4_run_phase1(group_context, doe_context, spdm_context, &session_id,
+                                stream_id, port_index,
                                 group_context->common.top->type,
                                 upper_port, lower_port,
                                 case_class, case_id);
@@ -225,19 +211,14 @@ void pcie_ide_test_ksetgo_4_run(void *test_context)
   }
 
   // then switch to KS0 (skip ksetgo)
-  res = ide_key_switch_to(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          port_index, group_context->common.top->type, upper_port, lower_port,
-                          PCIE_IDE_STREAM_KS0, true);
+  res = pcie_ide_key_switch(group_context, PCIE_IDE_STREAM_KS0, true);
   if(!res) {
     goto Done;
   }
 
   // phase 2
-  res = test_ksetgo_4_run_phase2(doe_context, spdm_context, &session_id,
-                                stream_id, group_context->rp_stream_index, upper_port->ide_id,
-                                upper_port->mapped_kcbar_addr, port_index,
+  res = test_ksetgo_4_run_phase2(group_context, doe_context, spdm_context, &session_id,
+                                stream_id, port_index,
                                 group_context->common.top->type,
                                 case_class, case_id);
 

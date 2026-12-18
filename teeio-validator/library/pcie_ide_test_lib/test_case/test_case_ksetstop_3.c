@@ -33,25 +33,14 @@ bool pcie_ide_test_ksetstop_3_setup(void *test_context)
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
-  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
-
   // first setup ide_stream for KS0
-  bool res = setup_ide_stream(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id, PCI_IDE_KM_KEY_SET_K0,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          group_context->common.lower_port.port->port_index,
-                          group_context->common.top->type, upper_port, lower_port, false);
+  bool res = pcie_ide_setup_stream(group_context, PCI_IDE_KM_KEY_SET_K0, false);
   if(!res) {
     return false;
   }
 
   // then switch to KS1
-  res = ide_key_switch_to(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          group_context->common.lower_port.port->port_index,
-                          group_context->common.top->type, upper_port, lower_port, PCIE_IDE_STREAM_KS1, false);
+  res = pcie_ide_key_switch(group_context, PCIE_IDE_STREAM_KS1, false);
 
   return res;
 }
@@ -71,7 +60,6 @@ void pcie_ide_test_ksetstop_3_run(void *test_context)
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
   ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
 
   IDE_TEST_TOPOLOGY_TYPE top_type = group_context->common.top->type;
@@ -88,12 +76,8 @@ void pcie_ide_test_ksetstop_3_run(void *test_context)
   }
   enable_ide_stream_in_ecap(lower_port->cfg_space_fd, lower_port->ecap_offset, ide_type, lower_port->ide_id, false);
 
-  // disable host ide stream
-  enable_rootport_ide_stream(upper_port->cfg_space_fd,
-                         upper_port->ecap_offset,
-                         ide_type, upper_port->ide_id,
-                         upper_port->mapped_kcbar_addr,
-                         group_context->rp_stream_index, false);
+  // disable the stream in the partner
+  pcie_ide_partner_enable_stream(group_context, ide_type, false);
 
   void* doe_context = group_context->spdm_doe.doe_context;
   void* spdm_context = group_context->spdm_doe.spdm_context;
@@ -134,4 +118,10 @@ void pcie_ide_test_ksetstop_3_run(void *test_context)
 
 void pcie_ide_test_ksetstop_3_teardown(void *test_context)
 {
+  ide_common_test_case_context_t *case_context = (ide_common_test_case_context_t *)test_context;
+  TEEIO_ASSERT(case_context);
+  TEEIO_ASSERT(case_context->signature == CASE_CONTEXT_SIGNATURE);
+
+  // run() stops the key set in the DUT. Stop it in the partner endpoint too (peer2peer only).
+  pcie_ide_partner_key_set_stop(case_context->group_context, PCI_IDE_KM_KEY_SET_K1);
 }

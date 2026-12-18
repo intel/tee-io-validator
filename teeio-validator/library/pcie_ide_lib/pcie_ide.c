@@ -788,9 +788,20 @@ bool check_stream_id_used_in_rootport(uint8_t stream_id, ide_common_test_port_co
   }
 
   // Then walk thru IDE ECap
-  uint32_t offset = root_port_context->ecap_offset;
-  int fd = root_port_context->cfg_space_fd;
-  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Walk thru Rootport IDE Extended Cap to check if stream_id(%d) is used.\n", stream_id));
+  return check_stream_id_used_in_ecap(stream_id, root_port_context);
+}
+
+/**
+ * To check if the stream_id is used by an enabled Link or Selective IDE Stream in IDE ecap of the port.
+ */
+bool check_stream_id_used_in_ecap(uint8_t stream_id, ide_common_test_port_context_t* port_context)
+{
+  TEEIO_ASSERT(port_context != NULL);
+
+  int i = 0;
+  uint32_t offset = port_context->ecap_offset;
+  int fd = port_context->cfg_space_fd;
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Walk thru %s IDE Extended Cap to check if stream_id(%d) is used.\n", port_context->port->port_name, stream_id));
 
   offset += 4;  // refer to PCIE_IDE_CAP
   PCIE_IDE_CAP ide_cap = {.raw = device_pci_read_32(offset, fd)};
@@ -943,13 +954,6 @@ bool init_root_port(pcie_ide_test_group_context_t *group_context)
       itr = itr->next;
     }
     dev_bdf = itr->dps.port->bdf;
-  } else if(group_context->common.top->connection == IDE_TEST_CONNECT_P2P) {
-    itr = group_context->common.sw_conn2;
-    while(itr->next != NULL) {
-      itr = itr->next;
-    }
-    dev_bdf = itr->dps.port->bdf;
-
   } else {
     dev_bdf = port_context->port->bdf;
   }
@@ -1116,6 +1120,117 @@ bool init_dev_port(pcie_ide_test_group_context_t *group_context)
 InitDevFailed:
   close(port_context->cfg_space_fd);
   unset_device_info(port_context->cfg_space_fd);
+  return false;
+}
+
+/**
+ * Return the bdf of the switch downstream port above the endpoint at the end of conn.
+ */
+static char *get_dsp_bdf_above_endpoint(ide_common_test_switch_internal_conn_context_t *conn)
+{
+  TEEIO_ASSERT(conn != NULL);
+  while(conn->next != NULL) {
+    conn = conn->next;
+  }
+  return conn->dps.port->bdf;
+}
+
+/**
+ * Populate rid/addr assoc_reg_block of an endpoint of a peer2peer stream.
+ * RID association is the RID of the partner endpoint (Completions to the partner).
+ * Address association is the memory window of the switch downstream port above
+ * the partner, which holds the memory ranges (BARs) of the partner (Requests to the partner).
+ * PCIe 6.2 Section 6.33.4 and 7.9.26.5.4/7.9.26.5.5.
+ */
+static bool populate_p2p_assoc_reg_blocks(
+    ide_common_test_port_context_t *port_context,
+    ide_common_test_port_context_t *partner_context,
+    char *partner_dsp_bdf)
+{
+  IDE_PORT *partner = partner_context->port;
+  uint16_t segment = 0;
+
+  if (pcie_check_flit_mode_enabled(port_context) && pcie_check_segment_captured(port_context)) {
+    segment = port_context->port->segment;
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Use the segment number (%d) for %s.\n", segment, port_context->port->port_name));
+  }
+
+  uint16_t rid = (uint16_t)((partner->bus << 8) | ((partner->device & 0x1f) << 3) | (partner->function & 0x7));
+  PCIE_SEL_IDE_RID_ASSOC_1 rid_assoc1 = {.raw = 0};
+  rid_assoc1.rid_limit = rid;
+  PCIE_SEL_IDE_RID_ASSOC_2 rid_assoc2 = {.raw = 0};
+  rid_assoc2.valid = 1;
+  rid_assoc2.rid_base = rid;
+  rid_assoc2.segment_base = (uint8_t)(segment & 0xff);
+  port_context->rid_assoc_reg_block.rid_assoc1.raw = rid_assoc1.raw;
+  port_context->rid_assoc_reg_block.rid_assoc2.raw = rid_assoc2.raw;
+
+  bool use_prefetch_memory = check_use_prefetchable(partner->bdf);
+  if(!populate_addr_assoc_reg_block(partner_dsp_bdf, use_prefetch_memory, &port_context->addr_assoc_reg_block)) {
+    return false;
+  }
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "dump %s assoc_reg_block (partner %s):\n", port_context->port->port_name, partner->port_name));
+  dump_rid_assoc_reg_block(&port_context->rid_assoc_reg_block);
+  dump_addr_assoc_reg_block(&port_context->addr_assoc_reg_block);
+
+  return true;
+}
+
+/**
+ * Initialize the partner endpoint (upper_port) of a peer2peer stream.
+ * lower_port shall be initialized by init_dev_port before.
+ * The Root Port is not an end of the stream, so it is not opened.
+ */
+bool init_p2p_partner_port(pcie_ide_test_group_context_t *group_context)
+{
+  TEEIO_ASSERT(group_context != NULL);
+  TEEIO_ASSERT(group_context->common.top != NULL);
+
+  IDE_TEST_TOPOLOGY *top = group_context->common.top;
+  ide_common_test_port_context_t *upper_port = &group_context->common.upper_port;
+  ide_common_test_port_context_t *lower_port = &group_context->common.lower_port;
+  TEEIO_ASSERT(top->connection == IDE_TEST_CONNECT_P2P);
+  TEEIO_ASSERT(top->type == IDE_TEST_TOPOLOGY_TYPE_SEL_IDE);
+
+  if(!open_dev_port(upper_port)) {
+    upper_port->cfg_space_fd = 0;
+    return false;
+  }
+
+  if(upper_port->ide_cap.sel_ide_supported == 0 || lower_port->ide_cap.sel_ide_supported == 0) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Selective IDE is not supported. %s=%d, %s=%d\n",
+                upper_port->port->port_name, upper_port->ide_cap.sel_ide_supported,
+                lower_port->port->port_name, lower_port->ide_cap.sel_ide_supported));
+    goto InitP2PPartnerFail;
+  }
+
+  if(check_stream_id_used_in_ecap(top->stream_id, upper_port) ||
+     check_stream_id_used_in_ecap(top->stream_id, lower_port)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "stream_id (%d) is already used.\n", top->stream_id));
+    goto InitP2PPartnerFail;
+  }
+  group_context->stream_id = top->stream_id;
+
+  uint8_t ide_id = 0;
+  if(!find_free_rp_stream_index_and_ide_id(upper_port, NULL, &ide_id, top->type, false)) {
+    goto InitP2PPartnerFail;
+  }
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Partner ide_id = %d\n", ide_id));
+  upper_port->ide_id = ide_id;
+
+  // path1 ends at upper_port and path2 at lower_port
+  if(!populate_p2p_assoc_reg_blocks(upper_port, lower_port, get_dsp_bdf_above_endpoint(group_context->common.sw_conn2)) ||
+     !populate_p2p_assoc_reg_blocks(lower_port, upper_port, get_dsp_bdf_above_endpoint(group_context->common.sw_conn1))) {
+    goto InitP2PPartnerFail;
+  }
+
+  return true;
+
+InitP2PPartnerFail:
+  close(upper_port->cfg_space_fd);
+  unset_device_info(upper_port->cfg_space_fd);
+  upper_port->cfg_space_fd = 0;
   return false;
 }
 

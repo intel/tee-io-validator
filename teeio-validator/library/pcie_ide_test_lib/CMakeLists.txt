@@ -28,6 +28,7 @@ SET(src_pcie_ide_test_lib
   test_case/test_case_ksetgo_3.c
   test_case/test_case_ksetgo_4.c
   test_case/ide_km_common.c
+  test_case/ide_km_partner.c
   test_case/test_case_keyprog_1.c
   test_case/test_case_keyprog_2.c
   test_case/test_case_keyprog_3.c

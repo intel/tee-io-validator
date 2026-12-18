@@ -36,4 +36,13 @@ bool pcie_ide_key_set_stop_all(void *doe_context, void *spdm_context, uint32_t *
 // use ide_km to query the port_index matching with BDF of dev_port
 bool pcie_ide_query_port_index(spdm_doe_context_t *spdm_doe, IDE_PORT *dev_port, uint8_t *matched_port_index);
 
+// setup the ide stream between lower_port (DUT) and upper_port (rootport, or the partner endpoint in peer2peer)
+bool pcie_ide_setup_stream(pcie_ide_test_group_context_t *group_context, uint8_t ks, bool skip_ksetgo);
+
+// peer2peer: open both endpoints and an SPDM session with each one. Nothing is left open on failure.
+bool pcie_ide_p2p_open(pcie_ide_test_group_context_t *group_context);
+
+// peer2peer: close the SPDM sessions and clear the stream registers in both endpoints
+void pcie_ide_p2p_close(pcie_ide_test_group_context_t *group_context);
+
 #endif

@@ -82,11 +82,7 @@ bool test_ide_km_key_set_go(const void *pci_doe_context,
                             bool phase1, const char *case_info,
                             int case_class, int case_id);
 
-bool test_ksetgo_setup_common(
-  void *doe_context, void* spdm_context,
-  uint32_t* session_id, uint8_t* kcbar_addr,
-  uint8_t stream_id, uint8_t rp_stream_index, uint8_t ide_id,
-  ide_key_set_t *k_set, uint8_t port_index, uint8_t ks);
+bool test_ksetgo_setup_common(pcie_ide_test_group_context_t *group_context, uint8_t ks);
 
 bool test_pci_ide_km_key_set_stop(const void *pci_doe_context,
                             void *spdm_context, const uint32_t *session_id,
@@ -103,5 +99,33 @@ bool test_pci_ide_km_key_set_stop(const void *pci_doe_context,
 void pcie_dump_key_iv_in_rp(const char* direction, uint8_t *key, int key_size, uint8_t* iv, int iv_size);
 
 bool pcie_ide_teardown_common(void *test_context, uint8_t ks);
+
+//
+// The stream partner is upper_port: the rootport (direct/switch) or the partner endpoint (peer2peer).
+// The direct/switch functions use the rootport KCBar, the peer2peer ones use IDE_KM of the partner.
+//
+bool pcie_ide_is_p2p(pcie_ide_test_group_context_t *group_context);
+
+// switch the ide stream between the DUT and its partner to key set @ks
+bool pcie_ide_key_switch(pcie_ide_test_group_context_t *group_context, uint8_t ks, bool skip_ksetgo);
+
+// program the key of the DUT sub-stream ks|direction|substream in the partner
+bool pcie_ide_partner_key_prog(pcie_ide_test_group_context_t *group_context,
+                               uint8_t ks, uint8_t direction, uint8_t substream,
+                               pci_ide_km_aes_256_gcm_key_buffer_t *key_buffer);
+
+// prime key set @ks of the DUT @direction in the partner (rootport only)
+void pcie_ide_partner_prime_key_set(pcie_ide_test_group_context_t *group_context, uint8_t direction, uint8_t ks);
+
+// partner starts to use key set @ks. Call it after K_SET_GO RX and before K_SET_GO TX of the DUT.
+bool pcie_ide_partner_key_set_go(pcie_ide_test_group_context_t *group_context, uint8_t ks);
+
+// partner stops key set @ks (peer2peer only)
+bool pcie_ide_partner_key_set_stop(pcie_ide_test_group_context_t *group_context, uint8_t ks);
+
+// set or clear the enable bit of the stream in the partner
+void pcie_ide_partner_enable_stream(pcie_ide_test_group_context_t *group_context, TEST_IDE_TYPE ide_type, bool enable);
+
+void pcie_ide_dump_partner_registers(pcie_ide_test_group_context_t *group_context, TEST_IDE_TYPE ide_type);
 
 #endif

@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 #include <ctype.h>
+#include <unistd.h>
 
 #include "hal/base.h"
 #include "hal/library/debuglib.h"
@@ -47,6 +48,60 @@ bool check_flit_mode_disable_supported(ide_common_test_port_context_t *port_cont
   return true;
 }
 
+/**
+ * peer2peer: the Link of an endpoint is controlled by the switch downstream port above it.
+ * Open its configuration space in the dps port context of the last switch connection of the path.
+ */
+static ide_common_test_port_context_t *open_dsp_above_endpoint(ide_common_test_switch_internal_conn_context_t *conn)
+{
+  TEEIO_ASSERT(conn != NULL);
+  while(conn->next != NULL) {
+    conn = conn->next;
+  }
+
+  int fd = open_configuration_space(conn->dps.port->bdf);
+  if(fd == -1) {
+    return NULL;
+  }
+  conn->dps.cfg_space_fd = fd;
+
+  return &conn->dps;
+}
+
+static void close_dsp_above_endpoint(ide_common_test_port_context_t *dsp_context)
+{
+  close(dsp_context->cfg_space_fd);
+  dsp_context->cfg_space_fd = 0;
+}
+
+// peer2peer: check the Links of both endpoints. path1 ends at upper_port and path2 at lower_port.
+static bool test_config_flit_mode_disable_support_p2p(pcie_ide_test_group_context_t *group_context)
+{
+  ide_common_test_switch_internal_conn_context_t *conns[2] = {group_context->common.sw_conn1, group_context->common.sw_conn2};
+  ide_common_test_port_context_t *endpoints[2] = {&group_context->common.upper_port, &group_context->common.lower_port};
+
+  for(int i = 0; i < 2; i++) {
+    ide_common_test_port_context_t *dsp_context = open_dsp_above_endpoint(conns[i]);
+    if(dsp_context == NULL) {
+      return false;
+    }
+    bool result = check_flit_mode_disable_supported(dsp_context, true);
+    close_dsp_above_endpoint(dsp_context);
+    if (!result) {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Flit mode disable is not supported on the Link of %s.\n", endpoints[i]->port->port_name));
+      return false;
+    }
+
+    if (!check_flit_mode_disable_supported(endpoints[i], false)) {
+      TEEIO_DEBUG((TEEIO_DEBUG_WARN, "Flit mode not enabled on %s.\n", endpoints[i]->port->port_name));
+      TEEIO_DEBUG((TEEIO_DEBUG_WARN, "Some device does not implement pcie link status2 register properly\n"));
+      TEEIO_DEBUG((TEEIO_DEBUG_WARN, "Using switch downstream port status as exam indicator\n"));
+    }
+  }
+
+  return true;
+}
+
 bool test_config_flit_mode_disable_support_common(void *test_context)
 {
   ide_common_test_config_context_t *config_context = (ide_common_test_config_context_t *)test_context;
@@ -72,7 +127,7 @@ bool test_config_flit_mode_disable_support_common(void *test_context)
       TEEIO_DEBUG((TEEIO_DEBUG_WARN, "Using upper port status as exam indicator\n"));
     }
   } else if (top->connection == IDE_TEST_CONNECT_P2P ){
-    NOT_IMPLEMENTED("Open both root_port and upper_port for peer2peer connection.");
+    return test_config_flit_mode_disable_support_p2p(group_context);
   } else {
     return false; // unsupported connection type
   }
@@ -169,6 +224,36 @@ bool set_flit_mode_disable (ide_common_test_port_context_t *port_context, bool i
   }
 }
 
+// peer2peer: set Flit Mode Disable on the Links of both endpoints, then reset the stream registers of both endpoints
+static bool test_config_flit_mode_disable_p2p(pcie_ide_test_group_context_t *group_context, bool is_enable)
+{
+  ide_common_test_switch_internal_conn_context_t *conns[2] = {group_context->common.sw_conn1, group_context->common.sw_conn2};
+  ide_common_test_port_context_t *endpoints[2] = {&group_context->common.upper_port, &group_context->common.lower_port};
+
+  for(int i = 0; i < 2; i++) {
+    ide_common_test_port_context_t *dsp_context = open_dsp_above_endpoint(conns[i]);
+    if(dsp_context == NULL) {
+      return false;
+    }
+    bool result = set_flit_mode_disable(dsp_context, is_enable);
+    close_dsp_above_endpoint(dsp_context);
+    if (!result) {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to %s Flit Mode on the Link of %s.\n", is_enable ? "enable" : "disable", endpoints[i]->port->port_name));
+      return false;
+    }
+  }
+
+  for(int i = 0; i < 2; i++) {
+    if (!reset_ide_registers(endpoints[i], group_context->common.top->type, group_context->stream_id,
+                             group_context->rp_stream_index, false)) {
+      TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to reset IDE registers on %s.\n", endpoints[i]->port->port_name));
+      return false;
+    }
+  }
+
+  return true;
+}
+
 bool test_config_flit_mode_disable_common (void *test_context, bool is_enable)
 {
   ide_common_test_config_context_t *config_context = (ide_common_test_config_context_t *)test_context;
@@ -178,6 +263,10 @@ bool test_config_flit_mode_disable_common (void *test_context, bool is_enable)
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
   bool result;
+  if (group_context->common.top->connection == IDE_TEST_CONNECT_P2P) {
+    return test_config_flit_mode_disable_p2p(group_context, is_enable);
+  }
+
   result = set_flit_mode_disable(&group_context->common.upper_port, is_enable);
   if (!result) {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to %s Flit Mode on upper port.\n", is_enable ? "enable" : "disable"));

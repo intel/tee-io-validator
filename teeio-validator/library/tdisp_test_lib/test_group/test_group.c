@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 #include "ide_test.h"
+#include "pcie_ide_test_lib.h"
 
 bool scan_devices (void *context);
 bool init_dev_port (void *context);
@@ -37,20 +38,23 @@ static bool common_test_group_setup (void *test_context)
 		return false;
 	}
 
+	IDE_TEST_TOPOLOGY *top = context->common.top;
+
+	// The partner endpoint (upper_port) replaces the root port.
+	// The TDISP messages go to the device under test (lower_port).
+	if (top->connection == IDE_TEST_CONNECT_P2P) {
+		return pcie_ide_p2p_open (context);
+	}
+
 	// initialize lower_port
 	ret = init_dev_port (context);
 	if (!ret) {
 		return false;
 	}
 
-	IDE_TEST_TOPOLOGY *top = context->common.top;
-
 	if ((top->connection == IDE_TEST_CONNECT_DIRECT) ||
 		(top->connection == IDE_TEST_CONNECT_SWITCH)) {
 		ret = init_root_port (context);
-	}
-	else if (top->connection == IDE_TEST_CONNECT_P2P) {
-		NOT_IMPLEMENTED ("Open both root_port and upper_port for peer2peer connection.");
 	}
 	else {
 		ret = false;
@@ -82,6 +86,13 @@ static bool common_test_group_teardown (void *test_context)
 
 	TEEIO_ASSERT (context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
+	IDE_TEST_TOPOLOGY *top = context->common.top;
+
+	if (top->connection == IDE_TEST_CONNECT_P2P) {
+		pcie_ide_p2p_close (context);
+		return true;
+	}
+
 	// close spdm_session and free spdm_context
 	if (context->spdm_doe.spdm_context != NULL) {
 		spdm_stop (context->spdm_doe.spdm_context, context->spdm_doe.session_id);
@@ -90,18 +101,12 @@ static bool common_test_group_teardown (void *test_context)
 		context->spdm_doe.session_id = 0;
 	}
 
-	IDE_TEST_TOPOLOGY *top = context->common.top;
-
 	// close ports
 	close_dev_port (&context->common.lower_port, top->type);
 
 	if ((top->connection == IDE_TEST_CONNECT_DIRECT) ||
 		(top->connection == IDE_TEST_CONNECT_SWITCH)) {
 		close_root_port (context);
-	}
-	else if (top->connection == IDE_TEST_CONNECT_P2P) {
-		// close both root_port and upper_port
-		NOT_IMPLEMENTED ("Close both root_port and upper_port for peer2peer connection.");
 	}
 
 	return true;

@@ -171,18 +171,12 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
   void *spdm_context = group_context->spdm_doe.spdm_context;
   uint32_t session_id = group_context->spdm_doe.session_id;
 
-  INTEL_KEYP_KEY_SLOT keys = {0};
-  INTEL_KEYP_IV_SLOT iv = {0};
   pci_ide_km_aes_256_gcm_key_buffer_t key_buffer;
   uint8_t kp_ack_status;
-  INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar_ptr = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)group_context->common.upper_port.mapped_kcbar_addr;
-  uint8_t slot_id;
   uint8_t ks;
   uint8_t direction;
   uint8_t substream;
   uint8_t port_index = group_context->common.lower_port.port->port_index;
-
-  iv.bytes[0] = PCIE_IDE_IV_INIT_VALUE;
 
   uint8_t k_sets[] = {PCI_IDE_KM_KEY_SET_K0, PCI_IDE_KM_KEY_SET_K1};
   uint8_t directions[] = {PCI_IDE_KM_KEY_DIRECTION_RX, PCI_IDE_KM_KEY_DIRECTION_TX};
@@ -205,11 +199,8 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|RX|PR", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
   // KS0|RX|NPR
   ks = PCIE_IDE_STREAM_KS0;
@@ -223,11 +214,8 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|RX|NPR", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
   // KS0|RX|CPL
   ks = PCIE_IDE_STREAM_KS0;
@@ -241,17 +229,10 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|RX|CPL", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
-  prime_rp_ide_key_set(
-      kcbar_ptr,
-      group_context->rp_stream_index,
-      PCIE_IDE_STREAM_RX,
-      PCIE_IDE_STREAM_KS0);
+  pcie_ide_partner_prime_key_set(group_context, PCIE_IDE_STREAM_RX, PCIE_IDE_STREAM_KS0);
 
   // KS0|TX|PR
   ks = PCIE_IDE_STREAM_KS0;
@@ -266,11 +247,8 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|TX|PR", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
   // KS0|TX|NPR
   ks = PCIE_IDE_STREAM_KS0;
@@ -284,11 +262,8 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|TX|NPR", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
   // KS0|TX|CPL
   ks = PCIE_IDE_STREAM_KS0;
@@ -302,17 +277,10 @@ void pcie_ide_test_keyprog_1_run(void *test_context)
                                 port_index, &key_buffer, &kp_ack_status, "K0|TX|CPL", case_class, case_id);
   dump_key_iv_in_key_prog(key_buffer.key, sizeof(key_buffer.key)/sizeof(uint32_t), key_buffer.iv, sizeof(key_buffer.iv)/sizeof(uint32_t));
 
-  // program key in root port kcbar registers
-  pcie_construct_rp_keys(key_buffer.key, sizeof(key_buffer.key), keys.bytes, sizeof(keys.bytes));
-  slot_id = group_context->k_set.slot_id[direction][substream];
-  cfg_rootport_ide_keys(kcbar_ptr, group_context->rp_stream_index, direction, ks, substream, slot_id, &keys, &iv);
-  pcie_dump_key_iv_in_rp(direction == PCIE_IDE_STREAM_RX ? "TX" : "RX", (uint8_t *)keys.bytes, sizeof(keys.bytes), (uint8_t *)iv.bytes, sizeof(iv.bytes));
+  // program the same key in the stream partner (rootport KCBar or partner endpoint)
+  pcie_ide_partner_key_prog(group_context, ks, direction, substream, &key_buffer);
 
-  prime_rp_ide_key_set(
-      kcbar_ptr,
-      group_context->rp_stream_index,
-      PCIE_IDE_STREAM_TX,
-      PCIE_IDE_STREAM_KS0);
+  pcie_ide_partner_prime_key_set(group_context, PCIE_IDE_STREAM_TX, PCIE_IDE_STREAM_KS0);
 }
 
 void pcie_ide_test_keyprog_1_teardown(void *test_context)

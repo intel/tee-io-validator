@@ -530,6 +530,11 @@ typedef struct {
   uint8_t stream_id;
   uint8_t rp_stream_index;
   ide_key_set_t k_set;
+
+  // peer2peer only: upper_port is the partner endpoint of the stream instead of the rootport.
+  // Its SPDM session and IDE_KM port_index. Its Selective IDE Stream Register Block is upper_port.ide_id.
+  spdm_doe_context_t partner_spdm_doe;
+  uint8_t partner_port_index;
 } pcie_ide_test_group_context_t;
 
 typedef struct {

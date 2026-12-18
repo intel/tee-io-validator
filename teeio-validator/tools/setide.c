@@ -291,8 +291,12 @@ bool clear_ft_supported_in_sw_conn(ide_common_test_switch_internal_conn_context_
 
 bool clear_devices_in_top(IDE_TEST_CONFIG *test_config, int top_id)
 {
-    // first rootport
-    clear_root_port(m_devices_context.root_port_context);
+    // first rootport. In peer2peer it is not an end of the stream, so it is not cleared.
+    IDE_TEST_TOPOLOGY *top = get_topology_by_id(test_config, top_id);
+    if (top != NULL && top->connection != IDE_TEST_CONNECT_P2P)
+    {
+        clear_root_port(m_devices_context.root_port_context);
+    }
 
     // then sw_conn1 if exists
     if(m_devices_context.sw_conn1) {

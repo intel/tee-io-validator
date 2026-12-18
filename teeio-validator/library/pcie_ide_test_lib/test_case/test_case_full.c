@@ -34,14 +34,7 @@ bool pcie_ide_test_full_1_setup(void *test_context)
   TEEIO_ASSERT(group_context);
   TEEIO_ASSERT(group_context->common.signature == GROUP_CONTEXT_SIGNATURE);
 
-  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
-  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
-
-  return setup_ide_stream(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-                          upper_port->mapped_kcbar_addr, group_context->stream_id, PCI_IDE_KM_KEY_SET_K0,
-                          &group_context->k_set, group_context->rp_stream_index,
-                          group_context->common.lower_port.port->port_index,
-                          group_context->common.top->type, upper_port, lower_port, false);
+  return pcie_ide_setup_stream(group_context, PCI_IDE_KM_KEY_SET_K0, false);
 }
 
 void pcie_ide_test_full_1_run(void *test_context)
@@ -71,13 +64,7 @@ void pcie_ide_test_full_1_run(void *test_context)
 
   // dump registers
   TEEIO_PRINT(("\n"));
-  TEEIO_PRINT(("Print host registers.\n"));
-  dump_rootport_registers(group_context->common.upper_port.mapped_kcbar_addr,
-                    group_context->rp_stream_index,
-                    group_context->common.upper_port.cfg_space_fd,
-                    group_context->common.upper_port.ide_id,
-                    group_context->common.upper_port.ecap_offset,
-                    ide_type);
+  pcie_ide_dump_partner_registers(group_context, ide_type);
 
   TEEIO_PRINT(("\n"));
   TEEIO_PRINT(("Print device registers.\n"));
@@ -187,12 +174,8 @@ bool pcie_ide_teardown_common(void *test_context, uint8_t ks)
 
   enable_ide_stream_in_ecap(lower_port->cfg_space_fd, lower_port->ecap_offset, ide_type, lower_port->ide_id, false);
 
-  // disable host ide stream
-  enable_rootport_ide_stream(upper_port->cfg_space_fd,
-                         upper_port->ecap_offset,
-                         ide_type, upper_port->ide_id,
-                         upper_port->mapped_kcbar_addr,
-                         group_context->rp_stream_index, false);
+  // disable the stream in the partner
+  pcie_ide_partner_enable_stream(group_context, ide_type, false);
 
   // PCIe 6.2 Sections 7.9.26.4.2 / 7.9.26.5.3: Stream State must be Insecure once Stream Enable is Cleared
   bool insecure = is_ide_stream_in_state(IDE_STREAM_STATUS_INSECURE, ide_type,
@@ -211,7 +194,10 @@ bool pcie_ide_teardown_common(void *test_context, uint8_t ks)
   uint8_t stream_id = group_context->stream_id;
   uint8_t port_index = group_context->common.lower_port.port->port_index;
 
-  return pcie_ide_key_set_stop_all(doe_context, spdm_context, &session_id, stream_id, ks, port_index);
+  bool res = pcie_ide_key_set_stop_all(doe_context, spdm_context, &session_id, stream_id, ks, port_index);
+
+  // then the partner endpoint in peer2peer
+  return pcie_ide_partner_key_set_stop(group_context, ks) && res;
 }
 
 // send K_SET_STOP for all sub-streams in both directions

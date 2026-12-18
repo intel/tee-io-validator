@@ -11,6 +11,32 @@
 
 void *m_spdm_context;
 void *m_scratch_buffer;
+extern int m_dev_fp;
+extern uint32_t g_doe_extended_offset;
+
+// LIBSPDM_DATA_APP_CONTEXT_DATA of the contexts made by spdm_client_init_with_doe.
+// doe_device is the first member, so pci_doe.c can use the pointer as teeio_doe_device_t.
+typedef struct {
+    teeio_doe_device_t doe_device;
+    void *scratch_buffer;
+} teeio_spdm_app_context_t;
+
+static teeio_spdm_app_context_t *teeio_spdm_get_app_context(void *spdm_context)
+{
+    libspdm_data_parameter_t parameter;
+    void *app_context_data = NULL;
+    size_t data_size = sizeof(app_context_data);
+
+    libspdm_zero_mem(&parameter, sizeof(parameter));
+    parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
+    if (LIBSPDM_STATUS_IS_ERROR(libspdm_get_data(spdm_context, LIBSPDM_DATA_APP_CONTEXT_DATA,
+                                                 &parameter, &app_context_data, &data_size))) {
+        return NULL;
+    }
+
+    return (teeio_spdm_app_context_t *)app_context_data;
+}
+
 static uint8_t m_requested_spdm_version;
 static uint32_t m_pqc_asym_algo;
 static uint32_t m_kem_alg;
@@ -238,6 +264,11 @@ bool teeio_spdm_apply_pqc_algorithms(void *spdm_context)
 
 void *spdm_client_init(void)
 {
+    return spdm_client_init_with_doe(m_dev_fp, g_doe_extended_offset);
+}
+
+void *spdm_client_init_with_doe(int cfg_space_fd, uint32_t doe_offset)
+{
     void *spdm_context;
     libspdm_return_t status;
     libspdm_data_parameter_t parameter;
@@ -245,15 +276,34 @@ void *spdm_client_init(void)
     uint16_t data16;
     uint32_t data32;
     size_t scratch_buffer_size;
+    size_t app_context_offset;
+    teeio_spdm_app_context_t *app_context;
 
-    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "spdm_client_init\n"));
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "spdm_client_init (cfg_space_fd=%d, doe_offset=0x%04x)\n", cfg_space_fd, doe_offset));
 
-    m_spdm_context = (void *)malloc(libspdm_get_context_size());
+    // The app context (DOE mailbox of the device) is kept behind the libspdm
+    // context in the same allocation. So free(spdm_context) also frees it.
+    app_context_offset = (libspdm_get_context_size() + sizeof(uint64_t) - 1) & ~(sizeof(uint64_t) - 1);
+    m_spdm_context = (void *)malloc(app_context_offset + sizeof(teeio_spdm_app_context_t));
     if (m_spdm_context == NULL) {
         return NULL;
     }
     spdm_context = m_spdm_context;
     libspdm_init_context(spdm_context);
+
+    app_context = (teeio_spdm_app_context_t *)((uint8_t *)spdm_context + app_context_offset);
+    app_context->doe_device.cfg_space_fd = cfg_space_fd;
+    app_context->doe_device.doe_offset = doe_offset;
+    app_context->scratch_buffer = NULL;
+    libspdm_zero_mem(&parameter, sizeof(parameter));
+    parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
+    status = libspdm_set_data(spdm_context, LIBSPDM_DATA_APP_CONTEXT_DATA, &parameter,
+                              &app_context, sizeof(app_context));
+    if (LIBSPDM_STATUS_IS_ERROR(status)) {
+        free(m_spdm_context);
+        m_spdm_context = NULL;
+        return NULL;
+    }
 
     libspdm_register_device_io_func(spdm_context, device_doe_send_message,
                                     device_doe_receive_message);
@@ -279,6 +329,7 @@ void *spdm_client_init(void)
         return NULL;
     }
     libspdm_set_scratch_buffer (spdm_context, m_scratch_buffer, scratch_buffer_size);
+    app_context->scratch_buffer = m_scratch_buffer;
 
     if (!teeio_spdm_apply_version_override(spdm_context)) {
         free(m_scratch_buffer);
@@ -606,8 +657,13 @@ bool spdm_end_session(void *spdm_context, uint32_t session_id)
 
 static void teeio_spdm_free_context(void *spdm_context)
 {
+    // each context has its own scratch buffer, m_scratch_buffer is the one of the last context
+    teeio_spdm_app_context_t *app_context = teeio_spdm_get_app_context(spdm_context);
+    if (app_context != NULL) {
+        free(app_context->scratch_buffer);
+        app_context->scratch_buffer = NULL;
+    }
     if (spdm_context == m_spdm_context) {
-        free(m_scratch_buffer);
         m_scratch_buffer = NULL;
         m_spdm_context = NULL;
     }

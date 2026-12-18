@@ -85,6 +85,19 @@ static bool test_config_check_sel_ide_for_cfg_req_support(void* test_context)
     return false;
   }
 
+  // Only the Root Complex originates Configuration Requests (PCIe 6.2 Section 7.3). A peer2peer
+  // stream between two endpoints never carries them, so this configuration cannot be tested.
+  if(group_context->common.top->connection == IDE_TEST_CONNECT_P2P) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "\"%s\" is not supported in peer2peer connection.\n", m_config_name));
+
+    teeio_record_config_item_result(
+      IDE_TEST_CONFIGURATION_TYPE_SELECTIVE_IDE_FOR_CONFIG,
+      TEEIO_TEST_CONFIG_FUNC_SUPPORT,
+      TEEIO_TEST_RESULT_FAILED);
+
+    return false;
+  }
+
   PCIE_IDE_CAP *upper_cap = &group_context->common.upper_port.ide_cap;
   PCIE_IDE_CAP *lower_cap = &group_context->common.lower_port.ide_cap;
   bool supported = upper_cap->sel_ide_cfg_req_supported && lower_cap->sel_ide_cfg_req_supported;

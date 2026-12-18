@@ -5,6 +5,7 @@
  **/
 
 #include "ide_test.h"
+#include "pcie_ide_test_lib.h"
 #include "tdisp_test_internal.h"
 #include "teeio_debug.h"
 #include "pcie_ide_lib.h"
@@ -28,6 +29,11 @@ bool tdisp_test_set_ide_stream (void *test_context, uint8_t ks)
 	ide_common_test_case_context_t *case_context =
 		(ide_common_test_case_context_t*) test_context;
 	pcie_ide_test_group_context_t *group_context = case_context->group_context;
+
+	// The stream goes to the partner endpoint, with the port_index queried in the group setup.
+	if (group_context->common.top->connection == IDE_TEST_CONNECT_P2P) {
+		return pcie_ide_setup_stream (group_context, ks, false);
+	}
 
 	// Setup parameters
 	void *doe_context = group_context->spdm_doe.doe_context;

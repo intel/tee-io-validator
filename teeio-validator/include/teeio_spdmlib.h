@@ -24,10 +24,24 @@ void trigger_doe_abort();
 */
 bool is_doe_error_asserted();
 
+// DOE mailbox of one device: its configuration space and DOE Extended Capability
+typedef struct {
+    int cfg_space_fd;
+    uint32_t doe_offset;
+} teeio_doe_device_t;
+
 /**
- * initialize spdm client
+ * initialize spdm client for the device opened last by open_dev_port
 */
 void *spdm_client_init(void);
+
+/**
+ * initialize spdm client for the device with the DOE mailbox at doe_offset
+ * in the configuration space cfg_space_fd. All SPDM messages of the returned
+ * context use this mailbox, so several devices can have a session at the same
+ * time.
+*/
+void *spdm_client_init_with_doe(int cfg_space_fd, uint32_t doe_offset);
 
 /**
  * configure the requested SPDM version

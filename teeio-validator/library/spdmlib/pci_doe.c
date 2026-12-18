@@ -59,44 +59,70 @@ void check_pcie_advance_error()
     return;
 }
 
-uint32_t device_pci_doe_control_read_32 ()
+/**
+ * Return the DOE mailbox used by spdm_context. A context which is not bound
+ * to a device (see spdm_client_init_with_doe) and DOE discovery (spdm_context
+ * is NULL) use the device opened last by open_dev_port.
+ */
+static const teeio_doe_device_t *get_doe_device(void *spdm_context, teeio_doe_device_t *default_device)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    return device_pci_read_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_CONTROL_OFFSET, m_dev_fp);
+    libspdm_data_parameter_t parameter;
+    void *app_context_data = NULL;
+    size_t data_size = sizeof(app_context_data);
+
+    if (spdm_context != NULL) {
+        libspdm_zero_mem(&parameter, sizeof(parameter));
+        parameter.location = LIBSPDM_DATA_LOCATION_LOCAL;
+        if (!LIBSPDM_STATUS_IS_ERROR(libspdm_get_data(spdm_context, LIBSPDM_DATA_APP_CONTEXT_DATA,
+                                                      &parameter, &app_context_data, &data_size)) &&
+            app_context_data != NULL) {
+            return (const teeio_doe_device_t *)app_context_data;
+        }
+    }
+
+    default_device->cfg_space_fd = m_dev_fp;
+    default_device->doe_offset = g_doe_extended_offset;
+    return default_device;
 }
 
-void device_pci_doe_control_write_32 (uint32_t data)
+uint32_t device_pci_doe_control_read_32 (const teeio_doe_device_t *device)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    device_pci_write_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_CONTROL_OFFSET, data, m_dev_fp);
+    TEEIO_ASSERT(device->doe_offset != 0);
+    return device_pci_read_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_CONTROL_OFFSET, device->cfg_space_fd);
 }
 
-uint32_t device_pci_doe_status_read_32 ()
+void device_pci_doe_control_write_32 (const teeio_doe_device_t *device, uint32_t data)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    return device_pci_read_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_STATUS_OFFSET, m_dev_fp);
+    TEEIO_ASSERT(device->doe_offset != 0);
+    device_pci_write_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_CONTROL_OFFSET, data, device->cfg_space_fd);
 }
 
-void device_pci_doe_write_mailbox_write_32 (uint32_t data)
+uint32_t device_pci_doe_status_read_32 (const teeio_doe_device_t *device)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    device_pci_write_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_WRITE_DATA_MAILBOX_OFFSET, data, m_dev_fp);
+    TEEIO_ASSERT(device->doe_offset != 0);
+    return device_pci_read_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_STATUS_OFFSET, device->cfg_space_fd);
 }
 
-uint32_t device_pci_doe_read_mailbox_read_32 ()
+void device_pci_doe_write_mailbox_write_32 (const teeio_doe_device_t *device, uint32_t data)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    return device_pci_read_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_READ_DATA_MAILBOX_OFFSET, m_dev_fp);
+    TEEIO_ASSERT(device->doe_offset != 0);
+    device_pci_write_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_WRITE_DATA_MAILBOX_OFFSET, data, device->cfg_space_fd);
 }
 
-void device_pci_doe_read_mailbox_write_32 (uint32_t data)
+uint32_t device_pci_doe_read_mailbox_read_32 (const teeio_doe_device_t *device)
 {
-    TEEIO_ASSERT(g_doe_extended_offset != 0);
-    device_pci_write_32 (g_doe_extended_offset + PCI_EXPRESS_REG_DOE_READ_DATA_MAILBOX_OFFSET, data, m_dev_fp);
+    TEEIO_ASSERT(device->doe_offset != 0);
+    return device_pci_read_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_READ_DATA_MAILBOX_OFFSET, device->cfg_space_fd);
 }
 
-bool is_doe_error_asserted(){
-    uint32_t doe_status = device_pci_doe_status_read_32 ();
+void device_pci_doe_read_mailbox_write_32 (const teeio_doe_device_t *device, uint32_t data)
+{
+    TEEIO_ASSERT(device->doe_offset != 0);
+    device_pci_write_32 (device->doe_offset + PCI_EXPRESS_REG_DOE_READ_DATA_MAILBOX_OFFSET, data, device->cfg_space_fd);
+}
+
+static bool device_is_doe_error_asserted(const teeio_doe_device_t *device){
+    uint32_t doe_status = device_pci_doe_status_read_32 (device);
     if ((doe_status & PCI_EXPRESS_REG_DOE_STATUS_DOE_ERROR) != 0){
         return true;
     }else{
@@ -104,8 +130,13 @@ bool is_doe_error_asserted(){
     }
 }
 
-bool is_doe_busy_asserted(){
-    uint32_t doe_status = device_pci_doe_status_read_32 ();
+bool is_doe_error_asserted(){
+    teeio_doe_device_t default_device;
+    return device_is_doe_error_asserted(get_doe_device(NULL, &default_device));
+}
+
+bool is_doe_busy_asserted(const teeio_doe_device_t *device){
+    uint32_t doe_status = device_pci_doe_status_read_32 (device);
     if ((doe_status & PCI_EXPRESS_REG_DOE_STATUS_DOE_BUSY) != 0){
         return true;
     }else{
@@ -113,8 +144,8 @@ bool is_doe_busy_asserted(){
     }
 }
 
-bool is_doe_data_object_ready_asserted(){
-    uint32_t doe_status = device_pci_doe_status_read_32 ();
+bool is_doe_data_object_ready_asserted(const teeio_doe_device_t *device){
+    uint32_t doe_status = device_pci_doe_status_read_32 (device);
     if ((doe_status & PCI_EXPRESS_REG_DOE_STATUS_DOE_READY) != 0){
         return true;
     }else{
@@ -122,18 +153,23 @@ bool is_doe_data_object_ready_asserted(){
     }
 }
 
-void trigger_doe_abort(){
-    uint32_t doe_control = device_pci_doe_control_read_32 ();
+static void device_trigger_doe_abort(const teeio_doe_device_t *device){
+    uint32_t doe_control = device_pci_doe_control_read_32 (device);
     doe_control |= PCI_EXPRESS_REG_DOE_CONTROL_DOE_ABORT;
     doe_control &= ~PCI_EXPRESS_REG_DOE_CONTROL_DOE_GO;
-    device_pci_doe_control_write_32 (doe_control);
+    device_pci_doe_control_write_32 (device, doe_control);
 }
 
-void trigger_doe_go(){
-    uint32_t doe_control = device_pci_doe_control_read_32 ();
+void trigger_doe_abort(){
+    teeio_doe_device_t default_device;
+    device_trigger_doe_abort(get_doe_device(NULL, &default_device));
+}
+
+void trigger_doe_go(const teeio_doe_device_t *device){
+    uint32_t doe_control = device_pci_doe_control_read_32 (device);
     doe_control &= ~PCI_EXPRESS_REG_DOE_CONTROL_DOE_ABORT;
     doe_control |= PCI_EXPRESS_REG_DOE_CONTROL_DOE_GO;
-    device_pci_doe_control_write_32 (doe_control);
+    device_pci_doe_control_write_32 (device, doe_control);
 }
 
 libspdm_return_t device_doe_send_message(
@@ -147,6 +183,8 @@ libspdm_return_t device_doe_send_message(
     uint64_t delay;
     uint32_t data_object_count;
     uint32_t *data_object_buffer;
+    teeio_doe_device_t default_device;
+    const teeio_doe_device_t *device = get_doe_device(spdm_context, &default_device);
 
     check_pcie_advance_error();
 
@@ -173,21 +211,21 @@ libspdm_return_t device_doe_send_message(
 
     delay = timeout / 30 + 1;
 
-    if (is_doe_error_asserted()) {
+    if (device_is_doe_error_asserted(device)) {
         TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_send_message] 'DOE Error' bit is set before sending message. Clear error bit and wait 1 second.\n"));
         /* Write 1b to the DOE Abort bit and wait 1 second. */
-        trigger_doe_abort();
+        device_trigger_doe_abort(device);
         libspdm_sleep(1000*1000);
     }
 
     do {
         /* Check the DOE Busy bit is Clear to ensure that the DOE instance is ready to receive a DOE request. */
-        if (!is_doe_busy_asserted()) {
+        if (!is_doe_busy_asserted(device)) {
             /* Write the entire data object a DWORD at a time via the DOE Write Data Mailbox register. */
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO, "[device_doe_send_message] 'DOE Busy' bit is cleared. Start writing Mailbox ...\n"));
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_VERBOSE, "Requester: \n"));
             for (index = 0; index < data_object_count; index++) { 
-                device_pci_doe_write_mailbox_write_32 (data_object_buffer[index]);
+                device_pci_doe_write_mailbox_write_32 (device, data_object_buffer[index]);
                 TEEIO_DOE_DEBUG((TEEIO_DEBUG_VERBOSE, "mailbox: 0x%08x\n", data_object_buffer[index]));
                 TEEIO_DOE_DEBUG ((TEEIO_DEBUG_VERBOSE,"%02x %02x %02x %02x \n", *((uint8_t*)(data_object_buffer + index) + 0),
                                                             *((uint8_t*)(data_object_buffer + index) + 1),
@@ -198,13 +236,13 @@ libspdm_return_t device_doe_send_message(
 
             /* Write 1b to the DOE Go bit. */
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO, "[device_doe_send_message] Set 'DOE Go' bit, the instance start consuming the data object.\n"));
-            trigger_doe_go();
+            trigger_doe_go(device);
 
             break;
         } else {
             /* Stall for 30 microseconds. */
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO, "[device_doe_send_message] 'DOE Busy' bit is not cleared! Waiting ...\n"));
-            if(is_doe_error_asserted()){
+            if(device_is_doe_error_asserted(device)){
                 TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_send_message] DOE error is found. Exiting!\n"));
                 break;
             }
@@ -217,11 +255,11 @@ libspdm_return_t device_doe_send_message(
         status = LIBSPDM_STATUS_SEND_FAIL;
     } else {
         /* check ERROR bit again */
-        if (is_doe_error_asserted()) {
+        if (device_is_doe_error_asserted(device)) {
             status = LIBSPDM_STATUS_SEND_FAIL;
             TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_send_message] 'DOE Error' bit is set. Send failedl. Clear error bit and wait 1 second.\n"));
             /* Write 1b to the DOE Abort bit and wait 1 second. */
-            trigger_doe_abort();
+            device_trigger_doe_abort(device);
             libspdm_sleep(1000*1000);
         } else {
             append_pcap_packet_data(NULL, 0, (const void *)request, request_size);
@@ -247,6 +285,8 @@ libspdm_return_t device_doe_receive_message(
     uint32_t index;
     pci_doe_data_object_header_t *data_object_header;
     uint64_t delay;
+    teeio_doe_device_t default_device;
+    const teeio_doe_device_t *device = get_doe_device(spdm_context, &default_device);
 
     check_pcie_advance_error();
 
@@ -276,26 +316,26 @@ libspdm_return_t device_doe_receive_message(
     }
 
     /* check error bit */
-    if (is_doe_error_asserted()) {
+    if (device_is_doe_error_asserted(device)) {
         TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_receive_message] 'DOE Error' bit is set before receiving. Clear error bit and wait 1 second.\n"));
         /* Write 1b to the DOE Abort bit and wait 1 second. */
-        trigger_doe_abort();
+        device_trigger_doe_abort(device);
         libspdm_sleep(1000*1000);
     }
 
     do {
         /* Poll the Data Object Ready bit. */
-        if (is_doe_data_object_ready_asserted()) {
+        if (is_doe_data_object_ready_asserted(device)) {
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO, "[device_doe_receive_message] 'Data Object Ready' bit is set. Start reading Mailbox ...\n"));
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO,"Responder: \n"));
             /* Get DataObjectHeader1. */
-            data_object_buffer[0] = device_pci_doe_read_mailbox_read_32 ();
+            data_object_buffer[0] = device_pci_doe_read_mailbox_read_32 (device);
             /* Write to the DOE Read Data Mailbox to indicate a successful read. */
-            device_pci_doe_read_mailbox_write_32 (data_object_buffer[0]);
+            device_pci_doe_read_mailbox_write_32 (device, data_object_buffer[0]);
             /* Get DataObjectHeader2. */
-            data_object_buffer[1] = device_pci_doe_read_mailbox_read_32 ();
+            data_object_buffer[1] = device_pci_doe_read_mailbox_read_32 (device);
             /* Write to the DOE Read Data Mailbox to indicate a successful read. */
-            device_pci_doe_read_mailbox_write_32 (data_object_buffer[1]);
+            device_pci_doe_read_mailbox_write_32 (device, data_object_buffer[1]);
             data_object_count = data_object_header->length;
             if (data_object_count == 0) {
                 data_object_count = 0x40000;
@@ -319,9 +359,9 @@ libspdm_return_t device_doe_receive_message(
 
             for (index = sizeof (pci_doe_data_object_header_t) / sizeof(uint32_t); index < data_object_count; index++) {
                 /* Read data from the DOE Read Data Mailbox and save it. */
-                data_object_buffer[index] = device_pci_doe_read_mailbox_read_32 ();
+                data_object_buffer[index] = device_pci_doe_read_mailbox_read_32 (device);
                 /* Write to the DOE Read Data Mailbox to indicate a successful read. */
-                device_pci_doe_read_mailbox_write_32 (data_object_buffer[index]);
+                device_pci_doe_read_mailbox_write_32 (device, data_object_buffer[index]);
                 TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO,"%02x %02x %02x %02x \n", *((uint8_t*)(data_object_buffer + index) + 0),
                                                             *((uint8_t*)(data_object_buffer + index) + 1),
                                                             *((uint8_t*)(data_object_buffer + index) + 2),
@@ -333,7 +373,7 @@ libspdm_return_t device_doe_receive_message(
         } else {
             /* Stall for 30 microseconds.. */
             TEEIO_DOE_DEBUG ((TEEIO_DEBUG_INFO, "[device_doe_receive_message] 'Data Object Ready' bit is not set! Waiting ...\n"));
-            if(is_doe_error_asserted()){
+            if(device_is_doe_error_asserted(device)){
                 TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_receive_message] 'DOE Error' bit is set. Quit the reading loop\n"));
                 break;
             }
@@ -346,11 +386,11 @@ libspdm_return_t device_doe_receive_message(
         status = LIBSPDM_STATUS_RECEIVE_FAIL;
     } else {
         /* check ERROR bit again */
-        if (is_doe_error_asserted()) {
+        if (device_is_doe_error_asserted(device)) {
             status = LIBSPDM_STATUS_RECEIVE_FAIL;
             TEEIO_DEBUG ((TEEIO_DEBUG_ERROR, "[device_doe_receive_message] 'DOE Error' bit is set. Receive failed. Clear error bit and wait 1 second.\n"));
             /* Write 1b to the DOE Abort bit and wait 1 second. */
-            trigger_doe_abort();
+            device_trigger_doe_abort(device);
             libspdm_sleep(1000*1000);
         } else {
             append_pcap_packet_data(NULL, 0, (const void *)*response, *response_size);

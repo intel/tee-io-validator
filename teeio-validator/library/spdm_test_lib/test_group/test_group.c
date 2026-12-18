@@ -184,13 +184,15 @@ bool spdm_test_group_setup(void *test_context)
     return false;
   }
 
+  // In peer2peer the SPDM tests talk to the device under test (lower_port) only.
+  // The root port and the partner endpoint (upper_port) are not opened.
   IDE_TEST_TOPOLOGY *top = context->common.top;
-  TEEIO_ASSERT(top->connection == IDE_TEST_CONNECT_DIRECT || top->connection == IDE_TEST_CONNECT_SWITCH);
-
-  ret = spdm_init_root_port(context);
-  if (!ret) {
-    teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Initialize root port failed.");
-    return false;
+  if(top->connection == IDE_TEST_CONNECT_DIRECT || top->connection == IDE_TEST_CONNECT_SWITCH) {
+    ret = spdm_init_root_port(context);
+    if (!ret) {
+      teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_SETUP, TEEIO_TEST_RESULT_FAILED, "Initialize root port failed.");
+      return false;
+    }
   }
 
   // init spdm_context
@@ -227,9 +229,6 @@ bool spdm_test_group_teardown(void *test_context)
 
   if(top->connection == IDE_TEST_CONNECT_DIRECT || top->connection == IDE_TEST_CONNECT_SWITCH) {
     spdm_close_root_port(context);
-  } else if(top->connection == IDE_TEST_CONNECT_P2P ){
-    // close both root_port and upper_port
-    NOT_IMPLEMENTED("Close both root_port and upper_port for peer2peer connection.");
   }
 
   teeio_record_group_result(TEEIO_TEST_GROUP_FUNC_TEARDOWN, TEEIO_TEST_RESULT_PASS, "");

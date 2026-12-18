@@ -37,9 +37,7 @@ bool pcie_ide_test_ksetgo_2_setup(void *test_context)
   TEEIO_ASSERT(group_context->spdm_doe.spdm_context);
   TEEIO_ASSERT(group_context->spdm_doe.session_id);
 
-  return test_ksetgo_setup_common(group_context->spdm_doe.doe_context, group_context->spdm_doe.spdm_context, &group_context->spdm_doe.session_id,
-    group_context->common.upper_port.mapped_kcbar_addr, group_context->stream_id, group_context->rp_stream_index,
-    group_context->common.upper_port.ide_id, &group_context->k_set, group_context->common.lower_port.port->port_index, PCIE_IDE_STREAM_KS1);
+  return test_ksetgo_setup_common(group_context, PCIE_IDE_STREAM_KS1);
 }
 
 void pcie_ide_test_ksetgo_2_run(void *test_context)
@@ -78,10 +76,9 @@ void pcie_ide_test_ksetgo_2_run(void *test_context)
                               PCI_IDE_KM_KEY_SET_K1 | PCI_IDE_KM_KEY_DIRECTION_RX | PCI_IDE_KM_KEY_SUB_STREAM_CPL, port_index,
                               true, "K1|RX|CPL", case_class, case_id);
 
-  // set key_set_select in host ide
-  INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)group_context->common.upper_port.mapped_kcbar_addr;
+  // the stream partner starts to use the key set
   if(teeio_test_case_result(case_class, case_id) == TEEIO_TEST_RESULT_PASS) {
-    set_rp_ide_key_set_select(kcbar, group_context->rp_stream_index, PCIE_IDE_STREAM_KS1);
+    pcie_ide_partner_key_set_go(group_context, PCIE_IDE_STREAM_KS1);
   }
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "[idetest]       Test KSetGo K1|TX|PR\n"));
@@ -114,12 +111,8 @@ void pcie_ide_test_ksetgo_2_run(void *test_context)
   }
   enable_ide_stream_in_ecap(group_context->common.lower_port.cfg_space_fd, group_context->common.lower_port.ecap_offset, ide_type, group_context->common.lower_port.ide_id, true);
 
-  // enable host ide stream
-  enable_rootport_ide_stream(group_context->common.upper_port.cfg_space_fd,
-                        group_context->common.upper_port.ecap_offset,
-                        ide_type, group_context->common.upper_port.ide_id,
-                        group_context->common.upper_port.mapped_kcbar_addr,
-                        group_context->rp_stream_index, true);
+  // enable the stream in the partner
+  pcie_ide_partner_enable_stream(group_context, ide_type, true);
 
   // wait for 10 ms for device to get ide ready
   libspdm_sleep(10 * 1000);
