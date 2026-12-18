@@ -27,7 +27,30 @@ bool set_sel_ide_for_cfg_req_in_ecap(
 );
 
 /**
+ * Read back Selective IDE for Configuration Requests Enable (bit9) of the rootport.
+*/
+static bool test_config_is_sel_ide_for_cfg_req_set(ide_common_test_port_context_t* port_context,
+                                                   TEST_IDE_TYPE ide_type)
+{
+  PCIE_SEL_IDE_STREAM_CTRL ide_stream_ctrl = {.raw = 0};
+  ide_stream_ctrl.raw = read_ide_stream_ctrl_in_ecap(port_context->cfg_space_fd,
+                          ide_type,
+                          port_context->ide_id,
+                          port_context->ecap_offset);
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Read ide_stream_ctrl of rootport (%s) : 0x%08x\n",
+              port_context->port ? port_context->port->bdf : "n/a", ide_stream_ctrl.raw));
+
+  return ide_stream_ctrl.cfg_sel_ide == 1;
+}
+
+/**
  * Enable/Disable Selective_IDE for Configuration
+ *
+ * Selective IDE for Configuration Requests Enable is defined for Root Ports
+ * only. For other ports the bit is RsvdP (PCIe Base 6.2, 7.9.26.5.2), so it is
+ * not written on the lower port. The lower port behavior depends only on
+ * Selective IDE for Configuration Requests Supported (checked in support).
 */
 static bool test_config_set_sel_ide_for_cfg_req(void* test_context, bool enable)
 {
@@ -39,20 +62,24 @@ static bool test_config_set_sel_ide_for_cfg_req(void* test_context, bool enable)
 
   TEST_IDE_TYPE ide_type = map_top_type_to_ide_type(group_context->common.top->type);
 
-  // enable cfg_sel_ide bit in upper port and lower port
-  ide_common_test_port_context_t* port_context = &group_context->common.upper_port;
-  set_sel_ide_for_cfg_req_in_ecap(port_context->cfg_space_fd,
+  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
+  set_sel_ide_for_cfg_req_in_ecap(upper_port->cfg_space_fd,
                           ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset,
+                          upper_port->ide_id,
+                          upper_port->ecap_offset,
                           enable);
 
-  port_context = &group_context->common.lower_port;
-  set_sel_ide_for_cfg_req_in_ecap(port_context->cfg_space_fd,
-                          ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset,
-                          enable);
+  if(enable && !test_config_is_sel_ide_for_cfg_req_set(upper_port, ide_type)) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s is not enabled in rootport (%s).\n",
+                m_config_name, upper_port->port ? upper_port->port->bdf : "n/a"));
+
+    teeio_record_config_item_result(
+      IDE_TEST_CONFIGURATION_TYPE_SELECTIVE_IDE_FOR_CONFIG,
+      TEEIO_TEST_CONFIG_FUNC_ENABLE,
+      TEEIO_TEST_RESULT_FAILED);
+
+    return false;
+  }
 
   teeio_record_config_item_result(
     IDE_TEST_CONFIGURATION_TYPE_SELECTIVE_IDE_FOR_CONFIG,
@@ -125,23 +152,7 @@ bool pcie_ide_test_config_check_sel_ide_for_cfg_req(void *test_context)
   TEST_IDE_TYPE ide_type = map_top_type_to_ide_type(group_context->common.top->type);
   TEEIO_ASSERT(ide_type == TEST_IDE_TYPE_SEL_IDE);
 
-  ide_common_test_port_context_t* port_context = &group_context->common.upper_port;
-  uint32_t data1 =read_ide_stream_ctrl_in_ecap(port_context->cfg_space_fd,
-                          ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset);
-
-  port_context = &group_context->common.lower_port;
-  uint32_t data2 = read_ide_stream_ctrl_in_ecap(port_context->cfg_space_fd,
-                          ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset);
-
-  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Read ide_stream_ctrl : rootport = 0x%08x, dev = 0x%08x\n", data1, data2));
-
-  PCIE_SEL_IDE_STREAM_CTRL rp_ide_stream_ctrl = {.raw = data1};
-  PCIE_SEL_IDE_STREAM_CTRL dev_ide_stream_ctrl = {.raw = data2};
-  bool pass = rp_ide_stream_ctrl.cfg_sel_ide == 1 && dev_ide_stream_ctrl.cfg_sel_ide;
+  bool pass = test_config_is_sel_ide_for_cfg_req_set(&group_context->common.upper_port, ide_type);
   if(pass) {
     TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Check %s pass\n", m_config_name));
   } else {
