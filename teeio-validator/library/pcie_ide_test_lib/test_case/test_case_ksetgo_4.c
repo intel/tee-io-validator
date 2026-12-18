@@ -161,7 +161,7 @@ bool test_ksetgo_4_run_phase2(void* doe_context, void* spdm_context, uint32_t* s
   // set key_set_select in host ide
   INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)kcbar_addr;
   if(teeio_test_case_result(case_class, case_id) == TEEIO_TEST_RESULT_PASS) {
-    set_rp_ide_key_set_select(kcbar, rp_stream_index, PCIE_IDE_STREAM_KS1);
+    set_rp_ide_key_set_select(kcbar, rp_stream_index, PCIE_IDE_STREAM_KS0);
   }
 
   TEEIO_DEBUG((TEEIO_DEBUG_INFO, "[idetest]       Test KSetGo K0|TX|PR\n"));

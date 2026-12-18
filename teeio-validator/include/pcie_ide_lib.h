@@ -286,6 +286,9 @@ int pcie_ide_get_free_rp_stream_num(ide_common_test_port_context_t* port_context
 /**
  * enable rootport ide stream.
  * It will set registers in both PCIE ecap and Intel KCBAR.
+ * When the stream is enabled on Key Set 1, the Tx Key Set Select is
+ * written again after enable, because a select written while the stream
+ * is disabled is not applied (issue #317).
 */
 void enable_rootport_ide_stream(
     int cfg_space_fd,

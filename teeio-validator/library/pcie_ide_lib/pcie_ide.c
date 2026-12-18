@@ -1439,12 +1439,46 @@ bool enable_ide_stream_in_ecap(int cfg_space_fd, uint32_t ecap_offset, TEST_IDE_
     return true;
 }
 
+static void log_rp_ide_key_set_state(
+    INTEL_KEYP_STREAM_CONFIG_REG_BLOCK *stream_cfg_reg_block,
+    uint8_t rp_stream_index,
+    const char *when)
+{
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "stream_%c %s: tx_ctrl=0x%08x, tx_status=0x%08x, rx_ctrl=0x%08x, rx_status=0x%08x\n",
+      'a' + rp_stream_index, when,
+      mmio_read_reg32(&stream_cfg_reg_block->tx_ctrl),
+      mmio_read_reg32(&stream_cfg_reg_block->tx_status),
+      mmio_read_reg32(&stream_cfg_reg_block->rx_ctrl),
+      mmio_read_reg32(&stream_cfg_reg_block->rx_status)));
+}
+
 // enable root port ide stream
 void enable_rootport_ide_stream(int cfg_space_fd, uint32_t ecap_offset, TEST_IDE_TYPE ide_type, uint8_t ide_id, uint8_t *kcbar_addr, uint8_t rp_stream_index, bool enable)
 {
-    enable_ide_stream_in_kcbar((INTEL_KEYP_ROOT_COMPLEX_KCBAR *)kcbar_addr, rp_stream_index, enable);
+    INTEL_KEYP_ROOT_COMPLEX_KCBAR *kcbar_ptr = (INTEL_KEYP_ROOT_COMPLEX_KCBAR *)kcbar_addr;
+
+    enable_ide_stream_in_kcbar(kcbar_ptr, rp_stream_index, enable);
 
     enable_ide_stream_in_ecap(cfg_space_fd, ecap_offset, ide_type, ide_id, enable);
+
+    if (!enable) {
+        return;
+    }
+
+    INTEL_KEYP_STREAM_CONFIG_REG_BLOCK *stream_cfg_reg_block = get_stream_cfg_reg_block(kcbar_ptr, rp_stream_index);
+    log_rp_ide_key_set_state(stream_cfg_reg_block, rp_stream_index, "enabled");
+
+    // Issue #317 indicates that the root port does not apply a Key Set Select
+    // written while the stream is disabled and transmits with Key Set 0 after
+    // enable. A Link IDE stream set up directly on Key Set 1 then fails the
+    // IDE check on its first TLP, which causes a machine check. Write the
+    // select again now that the stream is enabled, as in a key set switch
+    // (KSetGo.3, KeyRefresh), which works. Key Set 0 is not changed.
+    INTEL_KEYP_STREAM_TXRX_CONTROL tx_ctrl = {.raw = mmio_read_reg32(&stream_cfg_reg_block->tx_ctrl)};
+    if (tx_ctrl.stream_tx_control.key_set_select == 0b10) {
+        set_rp_ide_key_set_select(kcbar_ptr, rp_stream_index, PCIE_IDE_STREAM_KS1);
+        log_rp_ide_key_set_state(stream_cfg_reg_block, rp_stream_index, "Key Set 1 selected");
+    }
 }
 
 uint32_t read_stream_status_in_rp_ecap(int cfg_space_fd, uint32_t ecap_offset, TEST_IDE_TYPE ide_type, uint8_t ide_id)
