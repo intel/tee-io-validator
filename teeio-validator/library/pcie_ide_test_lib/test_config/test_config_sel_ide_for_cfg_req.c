@@ -27,6 +27,25 @@ bool set_sel_ide_for_cfg_req_in_ecap(
 );
 
 /**
+ * Read back Selective IDE for Configuration Requests Enable (bit9) of a port.
+*/
+static bool test_config_is_sel_ide_for_cfg_req_set(ide_common_test_port_context_t* port_context,
+                                                   TEST_IDE_TYPE ide_type,
+                                                   const char* port_name)
+{
+  PCIE_SEL_IDE_STREAM_CTRL ide_stream_ctrl = {.raw = 0};
+  ide_stream_ctrl.raw = read_ide_stream_ctrl_in_ecap(port_context->cfg_space_fd,
+                          ide_type,
+                          port_context->ide_id,
+                          port_context->ecap_offset);
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Read ide_stream_ctrl of %s (%s) : 0x%08x\n",
+              port_name, port_context->port ? port_context->port->bdf : "n/a", ide_stream_ctrl.raw));
+
+  return ide_stream_ctrl.cfg_sel_ide == 1;
+}
+
+/**
  * Enable/Disable Selective_IDE for Configuration
 */
 static bool test_config_set_sel_ide_for_cfg_req(void* test_context, bool enable)
@@ -40,19 +59,56 @@ static bool test_config_set_sel_ide_for_cfg_req(void* test_context, bool enable)
   TEST_IDE_TYPE ide_type = map_top_type_to_ide_type(group_context->common.top->type);
 
   // enable cfg_sel_ide bit in upper port and lower port
-  ide_common_test_port_context_t* port_context = &group_context->common.upper_port;
-  set_sel_ide_for_cfg_req_in_ecap(port_context->cfg_space_fd,
+  ide_common_test_port_context_t* upper_port = &group_context->common.upper_port;
+  set_sel_ide_for_cfg_req_in_ecap(upper_port->cfg_space_fd,
                           ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset,
+                          upper_port->ide_id,
+                          upper_port->ecap_offset,
                           enable);
 
-  port_context = &group_context->common.lower_port;
-  set_sel_ide_for_cfg_req_in_ecap(port_context->cfg_space_fd,
+  ide_common_test_port_context_t* lower_port = &group_context->common.lower_port;
+  set_sel_ide_for_cfg_req_in_ecap(lower_port->cfg_space_fd,
                           ide_type,
-                          port_context->ide_id,
-                          port_context->ecap_offset,
+                          lower_port->ide_id,
+                          lower_port->ecap_offset,
                           enable);
+
+  if(enable) {
+    // A port may advertise the capability but keep the bit read-only 0.
+    // A mismatch makes the upper port send Configuration Requests in the
+    // IDE stream which the lower port cannot handle once the stream is Secure.
+    bool upper_set = test_config_is_sel_ide_for_cfg_req_set(upper_port, ide_type, "upper port");
+    bool lower_set = test_config_is_sel_ide_for_cfg_req_set(lower_port, ide_type, "lower port");
+
+    if(!upper_set || !lower_set) {
+      if(!upper_set) {
+        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s is not enabled in upper port (%s).\n",
+                    m_config_name, upper_port->port ? upper_port->port->bdf : "n/a"));
+      }
+      if(!lower_set) {
+        TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s is not enabled in lower port (%s).\n",
+                    m_config_name, lower_port->port ? lower_port->port->bdf : "n/a"));
+      }
+
+      set_sel_ide_for_cfg_req_in_ecap(upper_port->cfg_space_fd,
+                          ide_type,
+                          upper_port->ide_id,
+                          upper_port->ecap_offset,
+                          false);
+      set_sel_ide_for_cfg_req_in_ecap(lower_port->cfg_space_fd,
+                          ide_type,
+                          lower_port->ide_id,
+                          lower_port->ecap_offset,
+                          false);
+
+      teeio_record_config_item_result(
+        IDE_TEST_CONFIGURATION_TYPE_SELECTIVE_IDE_FOR_CONFIG,
+        TEEIO_TEST_CONFIG_FUNC_ENABLE,
+        TEEIO_TEST_RESULT_FAILED);
+
+      return false;
+    }
+  }
 
   teeio_record_config_item_result(
     IDE_TEST_CONFIGURATION_TYPE_SELECTIVE_IDE_FOR_CONFIG,
