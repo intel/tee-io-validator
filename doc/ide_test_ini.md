@@ -128,7 +128,7 @@ Settings of **Topology** / **Configuration** / **TestSuite** are different.
 |cxl_ide_mode|string|containment|O|available values are **containment** or **skid**|
 |default|0/1|1|O||
 |pcrc_disable|0/1|0|O||
-|ide_stop|0/1|0|O||
+|ide_stop|0/1|0|O|Independent of this entry, CXL IDE Control.IDE.Stop Enable is set in host and device only if both are IDE.Stop Capable, otherwise it is cleared in both.|
 |cxl_get_key|0/1|0|O|Generate keys by IDEKM GET_KEY when setting up CXL.memcache IDE Stream.|
 
 [TestSuite_x]

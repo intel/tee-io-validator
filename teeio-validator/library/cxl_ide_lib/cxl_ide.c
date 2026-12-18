@@ -1195,6 +1195,46 @@ bool cxl_ide_set_truncation_transmit_control_reg(ide_common_test_port_context_t*
   return true;
 }
 
+static void cxl_ide_program_ide_stop_enable(const char* port_name, uint8_t* cxl_ide_capability_struct_ptr, bool enable)
+{
+  uint8_t* ptr = cxl_ide_capability_struct_ptr + OFFSET_OF(CXL_IDE_CAPABILITY_STRUCT, control);
+  CXL_IDE_CONTROL ide_control = {.raw = mmio_read_reg32(ptr)};
+  uint32_t ide_stop_enable = enable ? 1 : 0;
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "%s CXL_IDE_CONTROL.ide_stop_enable = %d\n", port_name, ide_control.ide_stop_enable));
+
+  if(ide_control.ide_stop_enable != ide_stop_enable) {
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Program %s CXL_IDE_CONTROL.ide_stop_enable as %d\n", port_name, ide_stop_enable));
+    ide_control.ide_stop_enable = ide_stop_enable;
+    mmio_write_reg32(ptr, ide_control.raw);
+  }
+}
+
+// IDE.Stop Enable shall be set only if both host and device are IDE.Stop Capable (CXL 3.1 8.2.4.22).
+// Otherwise it is cleared in both host and device.
+bool cxl_ide_set_ide_stop_control_reg(ide_common_test_port_context_t* host_port, ide_common_test_port_context_t* dev_port)
+{
+  uint8_t *host_cxl_ide_capability_struct_ptr = host_port->cxl_data.memcache.cxl_ide_capability_struct_ptr;
+  uint8_t *dev_cxl_ide_capability_struct_ptr = dev_port->cxl_data.memcache.cxl_ide_capability_struct_ptr;
+
+  if(host_cxl_ide_capability_struct_ptr == NULL || dev_cxl_ide_capability_struct_ptr == NULL) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "pointer to cxl_ide_capability_struct_ptr is NULL!\n"));
+    return false;
+  }
+
+  CXL_IDE_CAPABILITY host_ide_cap = {.raw = host_port->cxl_data.memcache.ide_cap.raw};
+  CXL_IDE_CAPABILITY dev_ide_cap = {.raw = dev_port->cxl_data.memcache.ide_cap.raw};
+  bool enable = host_ide_cap.ide_stop_capable == 1 && dev_ide_cap.ide_stop_capable == 1;
+
+  TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Host ide_stop_capable=%d, Device ide_stop_capable=%d => ide_stop_enable=%d\n",
+                                  host_ide_cap.ide_stop_capable, dev_ide_cap.ide_stop_capable, enable));
+
+  cxl_ide_program_ide_stop_enable("Host", host_cxl_ide_capability_struct_ptr, enable);
+  cxl_ide_program_ide_stop_enable("Device", dev_cxl_ide_capability_struct_ptr, enable);
+
+  return true;
+}
+
 bool cxl_scan_devices(void *test_context)
 {
   bool ret = false;
