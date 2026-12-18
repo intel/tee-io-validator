@@ -158,7 +158,7 @@ IDE_TEST_DEVICES_INFO *get_device_info_by_fd(int fd)
 }
 
 uint32_t device_pci_read_32(uint32_t off_to_the_cfg_start, int fd){
-    uint32_t data;
+    uint32_t data = PCIE_CFG_NO_RESPONSE_32;
     IDE_TEST_DEVICES_INFO *device = NULL;
 
     TEEIO_ASSERT (fd > 0);
@@ -193,7 +193,7 @@ void device_pci_write_32(uint32_t off_to_the_cfg_start, uint32_t value, int fd){
 }
 
 uint16_t device_pci_read_16(uint32_t off_to_the_cfg_start, int fd){
-    uint16_t data;
+    uint16_t data = PCIE_CFG_NO_RESPONSE_16;
     IDE_TEST_DEVICES_INFO *device = NULL;
 
     TEEIO_ASSERT (fd > 0);
