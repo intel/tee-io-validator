@@ -396,6 +396,11 @@ enum PCIE_IDE_STREAM_KEY_SUB_STREAM_ENUM {
 
 #define PCIE_CAPABILITY_ID 0x10
 
+// PCIE Base 6.2 Section 2.3.2: a Configuration Read that the device does not
+// complete successfully returns all 1s
+#define PCIE_CFG_NO_RESPONSE_16 0xFFFF
+#define PCIE_CFG_NO_RESPONSE_32 0xFFFFFFFF
+
 #define PCIE_CONFIG_SPACE_SIZE  0x1000
 #define PCIE_EXT_CAP_START  0x100
 

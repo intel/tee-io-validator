@@ -141,7 +141,9 @@ ScanEndpointDone:
     close(fd);
   }
 
-  TEEIO_ASSERT(res);
+  if(!res) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "endpoint(%s) is not found or does not respond.\n", port->bdf));
+  }
 
   return res;
 }
