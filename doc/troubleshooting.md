@@ -46,6 +46,7 @@ For general questions refer to the [FAQ](./faq.md). If your problem is not liste
   - [Traffic fails although the IDE stream is Secure](#traffic-fails-although-the-ide-stream-is-secure)
   - [The test waits for a key press](#the-test-waits-for-a-key-press)
   - [flit_mode_disable configuration is not supported](#flit_mode_disable-configuration-is-not-supported)
+  - [The link does not come back with flit_mode_disable](#the-link-does-not-come-back-with-flit_mode_disable)
 
 - [TDISP problems](#tdisp-problems)
   - [TDISP requests fail in test case setup](#tdisp-requests-fail-in-test-case-setup)
@@ -727,6 +728,30 @@ and the configuration is reported as not supported.
 **Solutions:**
 1. Run this configuration only on a link that trains in Flit Mode, and with a root port that supports DLL Link Active Reporting.
 2. Otherwise remove `flit_mode_disable` from `[Configuration_x]`.
+
+**See also:** [PCIE-IDE Section settings](./ide_test_ini.md#pcie-ide-section-settings)
+
+### The link does not come back with flit_mode_disable
+**Symptom:** with `flit_mode_disable=1` in `[Configuration_x]` the log contains:
+```
+DLL Link Active is not 1 after 2000 ms. PCIE Link Status: 0x1801
+Failed to restore Flit Mode. The link to the device may be down.
+```
+or
+```
+device does not respond to Configuration Requests after 1000 ms.
+IDE Capability reads 0xffffffff. The device does not respond.
+```
+The following cases are skipped and the results are printed.
+
+**Possible causes:**
+- The link does not train again after Link Disable, or the device does not train without Flit Mode. Link Status bit 11 (Link Training) set and bit 13 (Data Link Layer Link Active) clear show that the link is still in training.
+- The device does not respond after the link down, which resets it.
+
+**Solutions:**
+1. Check the link with `lspci -s <rootport_bdf> -vvv | grep LnkSta`.
+2. If the link stays down, power-cycle the device and reboot the host.
+3. Otherwise remove `flit_mode_disable` from `[Configuration_x]`.
 
 **See also:** [PCIE-IDE Section settings](./ide_test_ini.md#pcie-ide-section-settings)
 
