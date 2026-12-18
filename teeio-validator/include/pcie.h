@@ -378,6 +378,8 @@ enum PCIE_IDE_STREAM_KEY_SUB_STREAM_ENUM {
     PCIE_IDE_SUB_STREAM_NUM
 };
 
+#define PCIE_VENDOR_ID_OFFSET 0x00
+
 #define PCIE_BAR0_OFFSET 0x10
 #define PCIE_BAR1_OFFSET 0x14
 #define PCIE_BAR2_OFFSET 0x18
@@ -395,6 +397,11 @@ enum PCIE_IDE_STREAM_KEY_SUB_STREAM_ENUM {
 #define IDE_STREAM_STATUS_INSECURE 0
 
 #define PCIE_CAPABILITY_ID 0x10
+
+// PCIE Base 6.2 Section 7.5.3: register offsets in the PCI Express Capability
+#define PCIE_LINK_CAP_OFFSET    0x0C
+#define PCIE_LINK_CTRL_OFFSET   0x10
+#define PCIE_LINK_STATUS_OFFSET 0x12
 
 // PCIE Base 6.2 Section 2.3.2: a Configuration Read that the device does not
 // complete successfully returns all 1s
