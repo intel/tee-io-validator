@@ -124,6 +124,10 @@ uint32_t get_cap_offset(int fd, uint32_t cap_id)
   while (walker < PCIE_EXT_CAP_START && walker != 0)
   {
     cap_header = device_pci_read_32(walker, fd);
+    if (cap_header == 0xFFFFFFFF) {
+      // the device does not respond
+      break;
+    }
 
     if (((PCIE_CAP_LIST *)&cap_header)->id == cap_id)
     {
@@ -157,6 +161,10 @@ uint32_t get_extended_cap_offset(int fd, uint32_t ext_id)
   while (walker < 0x1000 && walker != 0)
   {
     cap_ext_header = device_pci_read_32(walker, fd);
+    if (cap_ext_header == 0xFFFFFFFF) {
+      // the device does not respond
+      break;
+    }
 
     if (((PCIE_CAP_ID *)&cap_ext_header)->id == ext_id)
     {
@@ -184,6 +192,10 @@ bool get_doe_extended_cap_offset(int fd, uint32_t* doe_offsets, int* size)
   while (walker < 0x1000 && walker != 0)
   {
     cap_ext_header = device_pci_read_32(walker, fd);
+    if (cap_ext_header == 0xFFFFFFFF) {
+      // the device does not respond
+      break;
+    }
 
     if (((PCIE_CAP_ID *)&cap_ext_header)->id == PCI_DOE_EXT_CAPABILITY_ID)
     {
@@ -1323,6 +1335,13 @@ bool reset_ide_registers(
           rp_stream_index))
   {
     TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to initialize kcbar_registers\n"));
+    return false;
+  }
+
+  // get_ide_reg_block_offset() asserts on an all 1s IDE Capability, which a
+  // device returns when it does not respond (e.g. its link is down).
+  if (device_pci_read_32(port_context->ecap_offset + 4, port_context->cfg_space_fd) == 0xFFFFFFFF) {
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "%s: IDE Capability reads 0xffffffff. The device does not respond.\n", port_context->port->bdf));
     return false;
   }
 

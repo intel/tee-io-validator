@@ -163,7 +163,7 @@ static bool test_config_reset_ide_registers(pcie_ide_test_group_context_t *group
                             true);
   if (!res)
   {
-    TEEIO_ASSERT(false);
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to reset IDE registers on upper port.\n"));
     return false;
   }
 
@@ -174,7 +174,7 @@ static bool test_config_reset_ide_registers(pcie_ide_test_group_context_t *group
                             false);
   if (!res)
   {
-    TEEIO_ASSERT(false);
+    TEEIO_DEBUG((TEEIO_DEBUG_ERROR, "Failed to reset IDE registers on lower port.\n"));
     return false;
   }
 
