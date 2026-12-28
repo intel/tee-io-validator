@@ -138,6 +138,17 @@ bool set_sel_ide_for_cfg_req_in_ecap(
 );
 
 /**
+ * Set or clear Default Stream (bit 22) in the Selective IDE Stream Control Register.
+ * Returns false if the bit does not read back as written.
+*/
+bool set_default_stream_in_ecap(
+    int fd,
+    uint8_t ide_id,
+    uint32_t ide_ecap_offset,
+    bool enable
+);
+
+/**
  * read ide_stream_ctrl register in ecap
 */
 uint32_t read_ide_stream_ctrl_in_ecap(
