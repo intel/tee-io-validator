@@ -1226,6 +1226,31 @@ bool set_sel_ide_for_cfg_req_in_ecap(
 }
 
 /**
+ * Set or clear Default Stream (bit 22) in the Selective IDE Stream Control Register and read it
+ * back. Returns false if the bit does not read back as written.
+*/
+bool set_default_stream_in_ecap(
+    int fd,
+    uint8_t ide_id,
+    uint32_t ide_ecap_offset,
+    bool enable
+)
+{
+    // For sel_ide, ide_ctrl is preceded by ide_cap.
+    uint32_t offset = get_ide_reg_block_offset(fd, TEST_IDE_TYPE_SEL_IDE, ide_id, ide_ecap_offset) + 4;
+    PCIE_SEL_IDE_STREAM_CTRL ide_stream_ctrl = {.raw = device_pci_read_32(offset, fd)};
+
+    ide_stream_ctrl.default_stream = enable ? 1 : 0;
+    device_pci_write_32(offset, ide_stream_ctrl.raw, fd);
+
+    ide_stream_ctrl.raw = device_pci_read_32(offset, fd);
+    TEEIO_DEBUG((TEEIO_DEBUG_INFO, "Selective IDE Stream Control after %s Default Stream: 0x%08x\n",
+                 enable ? "setting" : "clearing", ide_stream_ctrl.raw));
+
+    return ide_stream_ctrl.default_stream == (enable ? 1 : 0);
+}
+
+/**
  * read ide_stream_ctrl register in ecap
 */
 uint32_t read_ide_stream_ctrl_in_ecap(
