@@ -3,7 +3,7 @@
 ## Usage
 ```
 # note: teeio_validator shall be run with root privilege
-teeio_validator version 0.3.0
+teeio_validator version 0.3.2
 
 Usage:
   teeio_validator -f ide_test.ini
@@ -26,6 +26,16 @@ Options:
 There 2 usage modes - **Pre-defined TestSuite mode** and **Tester designate mode**.
 - **Pre-defined TestSuite mode**: teeio_validator automatically scan ide_test.ini and run all TestSuite_x sections.
 - **Tester designate mode**: teeio_validator designate test topology/configuration/case from command line.
+
+## Version
+`teeio_validator`, `lside` and `setide` print the version of the repository as
+their first line, e.g. `[<timestamp>] teeio_validator version 0.3.2`;
+`teeio_validator` also writes it to its log file `teeio_log`. The version is
+`<MAJOR>.<MINOR>.<PATCH>` for a release and `<MAJOR>.<MINOR>.<PATCH>-rc.<N>`
+for a release candidate, the same as the release tag without its `v`. It comes
+from `teeio-validator/include/teeio_version.h`, so a build of a commit after a
+release prints the version of that release. See
+[Versioning and releases](../CONTRIBUTING.md#versioning-and-releases).
 
 ## Check how TEEIO Device is connected
 Before running teeio-validator, use below command to check how the device is connected to host (For example device's BDF is da:00.0).

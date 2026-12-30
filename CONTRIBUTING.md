@@ -63,6 +63,63 @@ the project's existing commit history and the Conventional
 Commits specification.
 ```
 
+## Versioning and releases
+
+The repository has one version, which follows
+[Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). It is
+defined in `teeio-validator/include/teeio_version.h` by `TEEIO_VERSION_MAJOR`,
+`TEEIO_VERSION_MINOR`, `TEEIO_VERSION_PATCH` and `TEEIO_VERSION_RC`.
+`teeio_validator`, `lside` and `setide` print it as `X.Y.Z`, or as `X.Y.Z-rc.N`
+when `TEEIO_VERSION_RC` is N > 0 (a release candidate). Each release is the tag
+`vX.Y.Z` or `vX.Y.Z-rc.N`; a release candidate comes before the final release
+of the same `X.Y.Z`.
+
+Choose the next version from the commits since the previous final release:
+
+- `fix` commits only: increase PATCH.
+- A `feat` commit: increase MINOR and set PATCH to 0.
+- A breaking change, marked with `!` after the component (e.g.
+  `feat(tools)!: ...`) or with a `BREAKING CHANGE:` footer: increase MAJOR and
+  set MINOR and PATCH to 0. While MAJOR is 0, increase MINOR instead.
+
+To release a version:
+
+1. Open a pull request with one commit that changes only
+   `teeio_version.h`, titled `chore(teeio): bump version to X.Y.Z` or
+   `chore(teeio): bump version to X.Y.Z-rc.N`. For the first release candidate
+   of a version set the new MAJOR, MINOR and PATCH and `TEEIO_VERSION_RC` to 1;
+   for the next one increase only `TEEIO_VERSION_RC`. For the final release set
+   `TEEIO_VERSION_RC` back to 0.
+2. The **Check version change** job of the `Release` workflow
+   (`.github/workflows/release.yml`) fails when the version is not above the
+   version of `main` and every `v*` tag, or when its tag exists. The
+   `Release preview comment` workflow (`.github/workflows/release-comment.yml`)
+   keeps one comment on the pull request up to date with the release that the
+   merge creates: the tag, the title `TEE-IO Validator <tag>`, whether it is a
+   release or a pre-release, and the release notes; or the error. It deletes
+   the comment when the pull request no longer changes the version. It also
+   comments on pull requests from forks: it runs with the workflow file of
+   `main` and never runs code of the pull request. GitHub takes a
+   `workflow_run` workflow only from `main`, so it comments only once it is on
+   `main`, and a change to it takes effect only after it is merged.
+3. Merge the pull request. The `Release` workflow tags the commit that changed
+   the version on `main` and publishes the GitHub release
+   `TEE-IO Validator <tag>`. A release candidate is a pre-release and never
+   becomes the latest release. The notes list the pull requests merged since
+   the previous release (for a final release: since the previous final
+   release, so they cover all its release candidates) as
+   `<title> (#<number>) @<author>`, each once, in the section of its strongest
+   commit: breaking changes, features, fixes or other changes. A commit pushed
+   to `main` without a pull request is not listed; if a pull request cannot be
+   looked up, nothing is released. A release holds only the source archives of
+   GitHub, which do not contain the `spdm-emu` submodule.
+
+Do not create `v*` tags or releases by hand. If a version change was not
+released, e.g. because the run failed, run the `Release` workflow manually
+(**Actions** > **Release** > **Run workflow**) with the commit of `main` that
+changed the version. `bash .github/scripts/release_test.sh` tests the release
+script; the check job runs it too.
+
 ## Sign your work
 
 Please use the sign-off line at the end of the patch. Your signature certifies that you wrote the patch or otherwise have the right to pass it on as an open-source patch. The rules are pretty simple: if you can certify
