@@ -1,0 +1,176 @@
+name: Release
+
+# Tags and releases each commit merged to main that changes the version in
+# teeio-validator/include/teeio_version.h (see "Versioning and releases" in
+# CONTRIBUTING.md): v<MAJOR.MINOR.PATCH>-rc.N as a pre-release when
+# TEEIO_VERSION_RC is N > 0, else v<MAJOR.MINOR.PATCH>, both named
+# "TEE-IO Validator <tag>". The notes list the pull requests since the previous
+# release with their authors, by Conventional Commits type. Releases carry only
+# the source archives of GitHub.
+#
+# The tagged commit is the commit on main that changed the version: the
+# version commit after a squash or rebase merge, the merge commit after a
+# merge, so the tag holds everything main had.
+#
+# - pull_request: checks the version change and uploads the release preview
+#   for release-comment.yml, which comments it on the pull request; nothing is
+#   tagged. It runs on every pull request, so that the comment goes away when a
+#   pull request no longer changes the version.
+# - workflow_dispatch: releases one commit of main, e.g. when the push run
+#   failed.
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - teeio-validator/include/teeio_version.h
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit of main that changes the version
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    name: Check version change
+    runs-on: ubuntu-latest
+    # The token of a pull request from a fork is read-only anyway; the comment
+    # is written by release-comment.yml.
+    permissions:
+      contents: read
+      # The notes look up the pull request of each commit.
+      pull-requests: read
+    concurrency:
+      group: release-check-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          # History and tags to find the release commits and notes.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test release script
+        run: bash .github/scripts/release_test.sh
+
+      - name: Check version change and build the release preview
+        id: preview
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/release-preview"
+          mkdir -p "$out"
+          echo "$PR_NUMBER" >"$out/pr_number"
+          status=0
+          bash .github/scripts/release.sh preview "$BASE_SHA" "$HEAD_SHA" >"$out/preview.md" || status=$?
+          if [[ -s "$out/preview.md" ]]; then
+            tee -a "$GITHUB_STEP_SUMMARY" <"$out/preview.md"
+          else
+            echo "This pull request does not change the version." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "status=$status" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the release preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-preview
+          path: ${{ runner.temp }}/release-preview/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Fail on an invalid version change
+        if: steps.preview.outputs.status != '0'
+        run: exit 1
+
+  # No concurrency group: GitHub would cancel a queued run when the next one
+  # queues, and its range of commits would not be released. Runs cover
+  # disjoint ranges, so they can run in parallel.
+  plan:
+    if: github.event_name != 'pull_request'
+    name: Plan releases
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      releases: ${{ steps.plan.outputs.releases }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Plan releases
+        id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            head="$(git rev-parse -q --verify "$INPUT_COMMIT^{commit}")" ||
+              { echo "::error::Unknown commit $INPUT_COMMIT"; exit 1; }
+            git merge-base --is-ancestor "$head" origin/main ||
+              { echo "::error::$INPUT_COMMIT is not on main"; exit 1; }
+            base="$head^"
+          else
+            head="$AFTER"
+            base="$BEFORE"
+            # A new or force-pushed main: release only the pushed commit.
+            if ! git rev-parse -q --verify "$base^{commit}" >/dev/null ||
+              ! git merge-base --is-ancestor "$base" "$head"; then
+              base="$head^"
+            fi
+          fi
+          bash .github/scripts/release.sh plan "$base" "$head" >releases.txt
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && ! -s releases.txt ]]; then
+            echo "::error::$INPUT_COMMIT changes no version or is released already"
+            exit 1
+          fi
+          cat releases.txt
+          releases="$(jq -R -s -c 'split("\n") | map(select(length > 0) | split(" ")
+            | {sha: .[0], tag: .[1]})' releases.txt)"
+          echo "releases=$releases" >>"$GITHUB_OUTPUT"
+
+  release:
+    needs: plan
+    if: needs.plan.outputs.releases != '[]'
+    name: Tag and release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # The notes look up the pull request of each commit.
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          RELEASES: ${{ needs.plan.outputs.releases }}
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.sha) \(.tag)"' <<<"$RELEASES" | while read -r sha tag; do
+            bash .github/scripts/release.sh publish "$sha" "$tag"
+            echo "- [$tag]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >>"$GITHUB_STEP_SUMMARY"
+          done
