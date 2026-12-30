@@ -16,9 +16,9 @@
  * and released by .github/workflows/release.yml.
  */
 #define TEEIO_VERSION_MAJOR 0
-#define TEEIO_VERSION_MINOR 3
-#define TEEIO_VERSION_PATCH 2
-#define TEEIO_VERSION_RC 0
+#define TEEIO_VERSION_MINOR 4
+#define TEEIO_VERSION_PATCH 0
+#define TEEIO_VERSION_RC 1
 
 #define TEEIO_VERSION_STRINGIFY_(x) #x
 #define TEEIO_VERSION_STRINGIFY(x) TEEIO_VERSION_STRINGIFY_(x)
