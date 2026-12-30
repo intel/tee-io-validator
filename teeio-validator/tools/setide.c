@@ -15,6 +15,7 @@
 #include "hal/library/debuglib.h"
 #include "helperlib.h"
 #include "ide_tools.h"
+#include "teeio_version.h"
 #include "teeio_debug.h"
 #include "pcie_ide_lib.h"
 #include <industry_standard/pci_tdisp.h>
@@ -318,7 +319,7 @@ bool clear_devices_in_top(IDE_TEST_CONFIG *test_config, int top_id)
 
 int main(int argc, char *argv[])
 {
-    TEEIO_PRINT(( "%s version %s\n", SET_IDE_NAME, SET_IDE_VERSION));
+    TEEIO_PRINT(( "%s version %s\n", SET_IDE_NAME, TEEIO_VERSION_STRING));
 
     char ide_test_ini_file[MAX_FILE_NAME] = {0};
     bool to_print_usage = false;

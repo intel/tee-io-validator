@@ -5,6 +5,7 @@
  **/
 
 #include "teeio_validator.h"
+#include "teeio_version.h"
 
 #include <stdlib.h>
 #include <ctype.h>
@@ -80,7 +81,7 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-    TEEIO_PRINT(("%s version %s\n", TEEIO_VALIDATOR_NAME, TEEIO_VALIDATOR_VERSION));
+    TEEIO_PRINT(("%s version %s\n", TEEIO_VALIDATOR_NAME, TEEIO_VERSION_STRING));
 
     teeio_init_test_funcs();
 
