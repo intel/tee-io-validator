@@ -1,0 +1,87 @@
+name: Release preview comment
+
+# Keeps one comment on a pull request up to date with the release preview that
+# the check job of the Release workflow (release.yml) uploads: the tag, title
+# and notes of the release that merging the pull request makes, or the error of
+# an invalid version change. The comment is deleted when the pull request no
+# longer changes the version.
+#
+# It is a separate workflow because the token of a pull_request run from a
+# fork is read-only. It never checks out or runs code of the pull request: it
+# reads only the artifact of the run, uses its pull request number only if
+# that pull request's head is the commit of the run, and runs release.sh of the
+# default branch. GitHub takes a workflow_run workflow from the default branch,
+# so changes of this file take effect only once they are merged to main.
+
+"on":
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    # A cancelled run was superseded by a newer one, which comments instead.
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      (github.event.workflow_run.conclusion == 'success' ||
+       github.event.workflow_run.conclusion == 'failure')
+    name: Comment the release preview
+    runs-on: ubuntu-latest
+    permissions:
+      # Download the artifact of the Release run.
+      actions: read
+      pull-requests: write
+    concurrency:
+      group: >-
+        release-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{
+        github.event.workflow_run.head_branch }}
+    steps:
+      # No artifact when the run failed before the preview, e.g. in the tests
+      # of the release script: then the comment stays as it is.
+      - name: Download the release preview
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: release-preview
+          path: ${{ runner.temp }}/release-preview
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Checkout the release script of the default branch
+        if: steps.download.outcome == 'success'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Comment the release preview
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PREVIEW: ${{ runner.temp }}/release-preview
+        run: |
+          set -euo pipefail
+          # The artifact comes from code of the pull request: check it first.
+          pr="$(head -c 16 "$PREVIEW/pr_number" | tr -d '\n')"
+          if [[ ! "$pr" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "::error::The artifact has no valid pull request number"
+            exit 1
+          fi
+          info="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq '"\(.state) \(.head.sha)"')"
+          read -r state head <<<"$info"
+          if [[ "$head" != "$HEAD_SHA" ]]; then
+            echo "::notice::#$pr is no longer at $HEAD_SHA; a newer run comments it"
+            exit 0
+          fi
+          if [[ "$state" != open ]]; then
+            echo "::notice::#$pr is $state"
+            exit 0
+          fi
+          [[ -f "$PREVIEW/preview.md" ]] || : >"$PREVIEW/preview.md"
+          bash .github/scripts/release.sh comment "$pr" "$PREVIEW/preview.md"
